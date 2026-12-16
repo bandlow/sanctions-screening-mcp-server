@@ -5,22 +5,39 @@
  * @module tests/integration/upstream-boundaries.test
  */
 
+<<<<<<< HEAD
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SOURCE_URLS, resetServerConfig } from '@/config/server-config.js';
 import { openGleifFile, resolveGleifPublication } from '@/services/screening/gleif-ingest.js';
 import { buildSanctionsIngesters } from '@/services/screening/sanctions-ingest.js';
 import type { NormalizedDesignation } from '@/services/screening/types.js';
 import { cslDocument } from '../services/_csl-fixture.js';
+=======
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_SOURCE_URLS,
+  resetServerConfig,
+} from "@/config/server-config.js";
+import {
+  downloadGleifXml,
+  harvestLeiLevel1,
+  resolveGleifFileUrl,
+} from "@/services/screening/gleif-ingest.js";
+import { buildSanctionsIngesters } from "@/services/screening/sanctions-ingest.js";
+import type { NormalizedDesignation } from "@/services/screening/types.js";
+
+const originalFetch = globalThis.fetch;
+>>>>>>> origin/dev
 
 const sourceBodies = new Map<string, string>([
   [DEFAULT_SOURCE_URLS.csl, cslDocument()],
   [
     DEFAULT_SOURCE_URLS.ofacSdn,
-    '<sdnList><sdnEntry><uid>SDN-1</uid><firstName>Offline</firstName><lastName>SDN</lastName></sdnEntry></sdnList>',
+    "<sdnList><sdnEntry><uid>SDN-1</uid><firstName>Offline</firstName><lastName>SDN</lastName></sdnEntry></sdnList>",
   ],
   [
     DEFAULT_SOURCE_URLS.ofacConsolidated,
-    '<sdnList><sdnEntry><uid>CONS-1</uid><firstName>Offline</firstName><lastName>Consolidated</lastName></sdnEntry></sdnList>',
+    "<sdnList><sdnEntry><uid>CONS-1</uid><firstName>Offline</firstName><lastName>Consolidated</lastName></sdnEntry></sdnList>",
   ],
   [
     DEFAULT_SOURCE_URLS.euFsf,
@@ -28,34 +45,61 @@ const sourceBodies = new Map<string, string>([
   ],
   [
     DEFAULT_SOURCE_URLS.ukSanctions,
-    '<Designations><Designation><UniqueID>UK-1</UniqueID><IndividualEntityShip>Entity</IndividualEntityShip><Names><Name><Name6>Offline UK</Name6><NameType>Primary Name</NameType></Name></Names></Designation></Designations>',
+    "<Designations><Designation><UniqueID>UK-1</UniqueID><IndividualEntityShip>Entity</IndividualEntityShip><Names><Name><Name6>Offline UK</Name6><NameType>Primary Name</NameType></Name></Names></Designation></Designations>",
   ],
   [
     DEFAULT_SOURCE_URLS.unSc,
-    '<CONSOLIDATED_LIST><ENTITIES><ENTITY><DATAID>UN-1</DATAID><FIRST_NAME>Offline UN</FIRST_NAME></ENTITY></ENTITIES></CONSOLIDATED_LIST>',
+    "<CONSOLIDATED_LIST><ENTITIES><ENTITY><DATAID>UN-1</DATAID><FIRST_NAME>Offline UN</FIRST_NAME></ENTITY></ENTITIES></CONSOLIDATED_LIST>",
+  ],
+  [
+    DEFAULT_SOURCE_URLS.bisEntity,
+    "Entity Name,Entity Number\nOffline BIS Entity,BE-1",
+  ],
+  [
+    DEFAULT_SOURCE_URLS.bisDpl,
+    "Name,Denied Persons List Number\nOffline BIS DPL,DP-1",
+  ],
+  [
+    DEFAULT_SOURCE_URLS.bisUnverified,
+    "Company Name,UVL Number\nOffline BIS Unverified,UV-1",
   ],
 ]);
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  globalThis.fetch = originalFetch;
   resetServerConfig();
 });
 
+<<<<<<< HEAD
 describe('sanctions source boundaries', () => {
   it('harvests all eleven sources through six external downloads', async () => {
+=======
+describe("sanctions source boundaries", () => {
+  it("harvests all five sources through the external fetch boundary only", async () => {
+>>>>>>> origin/dev
     const fetch = vi.fn(async (input: string | URL | Request) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url;
       const body = sourceBodies.get(url);
-      if (!body) return new Response('not found', { status: 404 });
-      return new Response(body, { status: 200, headers: { 'content-type': 'application/xml' } });
+      if (!body) return new Response("not found", { status: 404 });
+      return new Response(body, {
+        status: 200,
+        headers: { "content-type": "application/xml" },
+      });
     });
-    vi.stubGlobal('fetch', fetch);
+    globalThis.fetch = fetch as typeof globalThis.fetch;
 
     const ingesters = buildSanctionsIngesters();
     const harvested = await Promise.all(
       ingesters.map(async (ingester) => {
         const records: NormalizedDesignation[] = [];
-        for await (const record of ingester.harvest(new AbortController().signal)) {
+        for await (const record of ingester.harvest(
+          new AbortController().signal,
+        )) {
           records.push(record);
         }
         return { source: ingester.source, records };
@@ -63,6 +107,7 @@ describe('sanctions source boundaries', () => {
     ).finally(() => ingesters.dispose());
 
     expect(harvested.map((result) => result.source)).toEqual([
+<<<<<<< HEAD
       'ofac_sdn',
       'ofac_consolidated',
       'eu',
@@ -77,16 +122,34 @@ describe('sanctions source boundaries', () => {
     ]);
     expect(harvested.every((result) => result.records.length === 1)).toBe(true);
     expect(fetch).toHaveBeenCalledTimes(6);
+=======
+      "ofac_sdn",
+      "ofac_consolidated",
+      "eu",
+      "uk",
+      "un",
+      "us_bis_entity",
+      "us_bis_dpl",
+      "us_bis_unverified",
+    ]);
+    expect(harvested.every((result) => result.records.length === 1)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(8);
+>>>>>>> origin/dev
     expect(
       new Set(
         fetch.mock.calls.map(([input]) =>
-          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url,
         ),
       ),
     ).toEqual(new Set(sourceBodies.keys()));
   });
 });
 
+<<<<<<< HEAD
 describe('GLEIF boundaries', () => {
   it.each(['lei2', 'rr', 'repex'] as const)(
     'resolves the %s golden copy and every delta window from one index request',
@@ -164,12 +227,65 @@ describe('GLEIF boundaries', () => {
       deltaStart: '2026-09-24T02:00:00Z',
     });
     expect(records).toEqual([
+=======
+describe("GLEIF boundaries", () => {
+  it("resolves full and delta URLs from a faked Golden Copy index", async () => {
+    const index = {
+      data: [
+        {
+          full_file: { xml: { url: "https://offline.test/lei-full.xml.zip" } },
+          delta_files: {
+            LastDay: { xml: { url: "https://offline.test/lei-delta.xml.zip" } },
+          },
+        },
+      ],
+    };
+    const fetch = vi.fn(async () => Response.json(index));
+    globalThis.fetch = fetch as typeof globalThis.fetch;
+
+    await expect(
+      resolveGleifFileUrl("lei2-full", new AbortController().signal),
+    ).resolves.toBe("https://offline.test/lei-full.xml.zip");
+    await expect(
+      resolveGleifFileUrl(
+        "lei2-delta",
+        new AbortController().signal,
+        "LastDay",
+      ),
+    ).resolves.toBe("https://offline.test/lei-delta.xml.zip");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("downloads and normalizes Level 1 XML through a faked response", async () => {
+    const xml = `
+      <LEIData><LEIRecords><LEIRecord>
+        <LEI>5493001KJTIIGC8Y1R12</LEI>
+        <Entity><LegalName>Offline GLEIF Entity</LegalName><LegalJurisdiction>US</LegalJurisdiction></Entity>
+        <Registration><RegistrationStatus>ISSUED</RegistrationStatus></Registration>
+      </LEIRecord></LEIRecords></LEIData>
+    `;
+    const fetch = vi.fn(async () => new Response(xml));
+    globalThis.fetch = fetch as typeof globalThis.fetch;
+
+    await expect(
+      downloadGleifXml(
+        "https://offline.test/lei.xml",
+        new AbortController().signal,
+      ),
+    ).resolves.toContain("Offline GLEIF Entity");
+    await expect(
+      harvestLeiLevel1(
+        "https://offline.test/lei.xml",
+        new AbortController().signal,
+      ),
+    ).resolves.toEqual([
+>>>>>>> origin/dev
       {
-        lei: '5493001KJTIIGC8Y1R12',
-        legalName: 'Offline GLEIF Entity',
+        lei: "5493001KJTIIGC8Y1R12",
+        legalName: "Offline GLEIF Entity",
         otherNames: [],
-        jurisdiction: 'US',
-        status: 'ISSUED',
+        jurisdiction: "US",
+        status: "ISSUED",
       },
     ]);
   });

@@ -129,10 +129,24 @@ export const getEntityTool = tool('sanctions_get_entity', {
         z
           .object({
             source: z
+<<<<<<< HEAD
               .enum(SOURCE_CODES)
               .describe(
                 'Source of primaryName. Grouped OFAC hits use SDN unless Consolidated matched alone or better. Evidence and sources cover both records.',
               ),
+=======
+              .enum([
+                'ofac_sdn',
+                'ofac_consolidated',
+                'eu',
+                'uk',
+                'un',
+                'us_bis_entity',
+                'us_bis_dpl',
+                'us_bis_unverified',
+              ])
+              .describe('Watchlist the candidate is on.'),
+>>>>>>> origin/dev
             sourceLabel: z.string().describe('Human-readable source list name.'),
             sourceEntryId: z
               .string()
@@ -250,7 +264,23 @@ export const getEntityTool = tool('sanctions_get_entity', {
     const sanctionsReady = await svc.sanctionsReady();
     const screeningStatus: 'screened' | 'not_ready' = sanctionsReady ? 'screened' : 'not_ready';
     const screen = sanctionsReady
+<<<<<<< HEAD
       ? await crossReferenceEntity(svc, entity, CROSS_REFERENCE_SCREEN_LIMIT, ctx)
+=======
+      ? await svc.screenName(
+          {
+            query: entity.legalName,
+            entityType: 'any',
+            matchMode: 'strict',
+            // Cross-reference screen: strict only. Auto-fuzzy on a generic legal
+            // name floods the result with single-common-token false positives.
+            autoFallback: false,
+            sources: [...SOURCE_CODES],
+            limit: CROSS_REFERENCE_SCREEN_LIMIT,
+          },
+          ctx,
+        )
+>>>>>>> origin/dev
       : undefined;
 
     return {
@@ -292,7 +322,10 @@ export const getEntityTool = tool('sanctions_get_entity', {
               // The cross-reference never pages, so whatever the cap left behind
               // is everything past the hits returned here.
               hasMore: screen.hits.length < screen.totalAvailable,
+<<<<<<< HEAD
               screenedInputs: screen.screenedInputs,
+=======
+>>>>>>> origin/dev
             },
           }
         : {}),
@@ -380,7 +413,13 @@ export const getEntityTool = tool('sanctions_get_entity', {
       const s = r.sanctionsScreen;
       lines.push(
         `Screen coverage: showing ${r.sanctionsHits.length} of ${s.totalAvailable} potential match(es) (count basis: ${s.totalAvailableBasis}); more available: ${s.hasMore}${
+<<<<<<< HEAD
           s.hasMore ? ` — ${crossReferencePointer(r.legalName, r.lei, s.screenedInputs)}` : ''
+=======
+          s.hasMore
+            ? ` — screen "${r.legalName}" with sanctions_screen_name to page through the rest.`
+            : ''
+>>>>>>> origin/dev
         }`,
       );
       const screened = [

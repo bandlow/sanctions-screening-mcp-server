@@ -13,6 +13,7 @@
  * @module tests/services/sanctions-sync.test
  */
 
+<<<<<<< HEAD
 import { conflict } from '@cyanheads/mcp-ts-core/errors';
 import type { SqliteHandle } from '@cyanheads/mcp-ts-core/mirror';
 import { createMockContext } from '@cyanheads/mcp-ts-core/testing';
@@ -46,6 +47,26 @@ import {
 } from '@/services/screening/types.js';
 import { CSL_RECORDS, cslDocument } from './_csl-fixture.js';
 import { freshService, holdRebuild, type SeededService, seededService } from './_helpers.js';
+=======
+import type { SqliteHandle } from "@cyanheads/mcp-ts-core/mirror";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_SOURCE_URLS,
+  resetServerConfig,
+} from "@/config/server-config.js";
+import {
+  buildSanctionsIngesters,
+  createSanctionsSync,
+} from "@/services/screening/sanctions-ingest.js";
+import { NAME_TABLE } from "@/services/screening/schema.js";
+import type {
+  NormalizedDesignation,
+  SourceCode,
+} from "@/services/screening/types.js";
+import { freshService, type SeededService } from "./_helpers.js";
+
+const originalFetch = globalThis.fetch;
+>>>>>>> origin/dev
 
 // ─── Source fixtures, one record per source ────────────────────────────────────
 
@@ -82,14 +103,19 @@ function ofacEntry(
   </SanctionsEntry>`;
 }
 
-function ofacDocument(source: 'SDN' | 'CONS'): string {
-  const ref = source === 'SDN' ? '900' : '901';
+function ofacDocument(source: "SDN" | "CONS"): string {
+  const ref = source === "SDN" ? "900" : "901";
   return `<?xml version="1.0" encoding="utf-8"?><Sanctions>
   ${OFAC_REFS}
   <Locations><Location ID="1"><LocationCountry><Country>US</Country></LocationCountry></Location></Locations>
   <DistinctParties>${ofacParty(ref, `OFAC ${source} Person`)}</DistinctParties>
   <ProfileRelationships/>
+<<<<<<< HEAD
   <SanctionsEntries>${ofacEntry(ref, `PROG-${source}`, '1999', OFAC_LIST_IDS[source])}</SanctionsEntries>
+=======
+  <IDRegDocuments>${ofacIdDocument(ref, `IMO ${source}-123`)}</IDRegDocuments>
+  <SanctionsEntries>${ofacEntry(ref, `PROG-${source}`, "1999")}</SanctionsEntries>
+>>>>>>> origin/dev
 </Sanctions>`;
 }
 
@@ -113,10 +139,19 @@ const UN_INDIVIDUAL = `<INDIVIDUAL>
 </INDIVIDUAL>`;
 
 const SOURCE_BODIES = new Map<string, string>([
+<<<<<<< HEAD
   [DEFAULT_SOURCE_URLS.csl, cslDocument()],
   [DEFAULT_SOURCE_URLS.ofacSdn, ofacDocument('SDN')],
   [DEFAULT_SOURCE_URLS.ofacConsolidated, ofacDocument('CONS')],
   [DEFAULT_SOURCE_URLS.euFsf, `<?xml version="1.0"?><export>${EU_ENTITY}</export>`],
+=======
+  [DEFAULT_SOURCE_URLS.ofacSdn, ofacDocument("SDN")],
+  [DEFAULT_SOURCE_URLS.ofacConsolidated, ofacDocument("CONS")],
+  [
+    DEFAULT_SOURCE_URLS.euFsf,
+    `<?xml version="1.0"?><export>${EU_ENTITY}</export>`,
+  ],
+>>>>>>> origin/dev
   [
     DEFAULT_SOURCE_URLS.ukSanctions,
     `<?xml version="1.0"?><Designations>${UK_DESIGNATION}</Designations>`,
@@ -125,16 +160,38 @@ const SOURCE_BODIES = new Map<string, string>([
     DEFAULT_SOURCE_URLS.unSc,
     `<?xml version="1.0"?><CONSOLIDATED_LIST><INDIVIDUALS>${UN_INDIVIDUAL}</INDIVIDUALS></CONSOLIDATED_LIST>`,
   ],
+  [
+    DEFAULT_SOURCE_URLS.bisEntity,
+    "Entity Name,Entity Number\nOffline BIS Entity,BE-1",
+  ],
+  [
+    DEFAULT_SOURCE_URLS.bisDpl,
+    "Name,Denied Persons List Number\nOffline BIS DPL,DP-1",
+  ],
+  [
+    DEFAULT_SOURCE_URLS.bisUnverified,
+    "Company Name,UVL Number\nOffline BIS Unverified,UV-1",
+  ],
 ]);
 
-function stubSourceFetch(bodies: Map<string, string> = SOURCE_BODIES): ReturnType<typeof vi.fn> {
+function stubSourceFetch(
+  bodies: Map<string, string> = SOURCE_BODIES,
+): ReturnType<typeof vi.fn> {
   const fetch = vi.fn(async (input: string | URL | Request) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
     const body = bodies.get(url);
-    if (body === undefined) return new Response('not found', { status: 404 });
-    return new Response(body, { status: 200, headers: { 'content-type': 'application/xml' } });
+    if (body === undefined) return new Response("not found", { status: 404 });
+    return new Response(body, {
+      status: 200,
+      headers: { "content-type": "application/xml" },
+    });
   });
-  vi.stubGlobal('fetch', fetch);
+  globalThis.fetch = fetch as typeof globalThis.fetch;
   return fetch;
 }
 
@@ -178,13 +235,18 @@ function pushStream(): {
   };
 }
 
-const PENDING = Symbol('pending');
+const PENDING = Symbol("pending");
 
 /** Resolve `promise`, or the PENDING sentinel if it has not settled in `ms`. */
-async function settledWithin<T>(promise: Promise<T>, ms: number): Promise<T | typeof PENDING> {
+async function settledWithin<T>(
+  promise: Promise<T>,
+  ms: number,
+): Promise<T | typeof PENDING> {
   return Promise.race([
     promise,
-    new Promise<typeof PENDING>((resolve) => setTimeout(() => resolve(PENDING), ms)),
+    new Promise<typeof PENDING>((resolve) =>
+      setTimeout(() => resolve(PENDING), ms),
+    ),
   ]);
 }
 
@@ -204,8 +266,18 @@ interface DrainedPage {
 async function drainSync(
   sync: ReturnType<typeof createSanctionsSync>,
   signal = new AbortController().signal,
+<<<<<<< HEAD
 ): Promise<DrainedPage[]> {
   const pages: DrainedPage[] = [];
+=======
+): Promise<
+  { checkpoint?: string | undefined; records: Record<string, unknown>[] }[]
+> {
+  const pages: {
+    checkpoint?: string | undefined;
+    records: Record<string, unknown>[];
+  }[] = [];
+>>>>>>> origin/dev
   for await (const page of sync({ signal })) {
     pages.push({ records: page.records, checkpoint: page.checkpoint, tombstones: page.tombstones });
   }
@@ -236,19 +308,20 @@ async function harvestOutcome(source: SourceCode): Promise<{ error?: string; ids
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  globalThis.fetch = originalFetch;
   resetServerConfig();
 });
 
 // ─── Characterization: the harvest loop's standing contract ────────────────────
 
-describe('createSanctionsSync — harvest loop contract', () => {
-  it('applies every source in registry order, under one checkpoint stamp', async () => {
+describe("createSanctionsSync — harvest loop contract", () => {
+  it("applies every source in registry order, under one checkpoint stamp", async () => {
     stubSourceFetch();
     const pages = await drainSync(noopSync());
 
     const records = pages.flatMap((p) => p.records);
     expect(records.map((r) => r.source)).toEqual([
+<<<<<<< HEAD
       'ofac_sdn',
       'ofac_consolidated',
       'eu',
@@ -273,6 +346,26 @@ describe('createSanctionsSync — harvest loop contract', () => {
       'bis_meu:CSL-bis_meu',
       'state_dtc:CSL-state_dtc',
       'state_acn:CSL-state_acn',
+=======
+      "ofac_sdn",
+      "ofac_consolidated",
+      "eu",
+      "uk",
+      "un",
+      "us_bis_entity",
+      "us_bis_dpl",
+      "us_bis_unverified",
+    ]);
+    expect(records.map((r) => r.id)).toEqual([
+      "ofac_sdn:900",
+      "ofac_consolidated:901",
+      "eu:EU-1",
+      "uk:UK-1",
+      "un:UN-1",
+      "us_bis_entity:BE-1:2",
+      "us_bis_dpl:DP-1:2",
+      "us_bis_unverified:UV-1:2",
+>>>>>>> origin/dev
     ]);
 
     // One run stamps one checkpoint across every page it yields.
@@ -281,31 +374,35 @@ describe('createSanctionsSync — harvest loop contract', () => {
     expect([...stamps][0]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
-  it('yields rows in the designation column shape, nulls included', async () => {
+  it("yields rows in the designation column shape, nulls included", async () => {
     stubSourceFetch();
     const records = (await drainSync(noopSync())).flatMap((p) => p.records);
 
-    const eu = records.find((r) => r.id === 'eu:EU-1');
+    const eu = records.find((r) => r.id === "eu:EU-1");
     expect(eu).toEqual({
-      id: 'eu:EU-1',
-      source: 'eu',
-      source_entry_id: 'EU-1',
-      entity_type: 'person',
-      primary_name: 'Offline EU Person',
-      normalized_name: 'offline eu person',
-      program: 'EUPROG',
+      id: "eu:EU-1",
+      source: "eu",
+      source_entry_id: "EU-1",
+      entity_type: "person",
+      primary_name: "Offline EU Person",
+      normalized_name: "offline eu person",
+      program: "EUPROG",
       legal_basis: null,
+<<<<<<< HEAD
       designation_date: '2020-05-06',
       reference_number: 'EU.1.1',
       un_reference_number: null,
+=======
+      designation_date: "2020-05-06",
+>>>>>>> origin/dev
       payload: expect.any(String),
     });
     expect(JSON.parse(String(eu?.payload)).aliases).toEqual([
-      { name: 'EU Alias', nameType: 'low-quality-aka' },
+      { name: "EU Alias", nameType: "low-quality-aka" },
     ]);
   });
 
-  it('yields nothing when the run is aborted before it starts', async () => {
+  it("yields nothing when the run is aborted before it starts", async () => {
     const fetch = stubSourceFetch();
     const controller = new AbortController();
     controller.abort();
@@ -313,7 +410,7 @@ describe('createSanctionsSync — harvest loop contract', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('reports what each source accepted and why it rejected the rest', async () => {
+  it("reports what each source accepted and why it rejected the rest", async () => {
     // One good record beside a sibling with no identifier and one with no name.
     const bodies = new Map(SOURCE_BODIES);
     bodies.set(
@@ -325,12 +422,21 @@ describe('createSanctionsSync — harvest loop contract', () => {
     );
     stubSourceFetch(bodies);
 
+<<<<<<< HEAD
     const reports: SourceSyncReport[] = [];
+=======
+    const reports: {
+      accepted: number;
+      rejected: object;
+      source: SourceCode;
+    }[] = [];
+>>>>>>> origin/dev
     await drainSync(
       createSanctionsSync({ ...NO_MIRROR, onSourceReport: (report) => reports.push(report) }),
     );
 
     expect(reports.map((r) => r.source)).toEqual([
+<<<<<<< HEAD
       'ofac_sdn',
       'ofac_consolidated',
       'eu',
@@ -342,16 +448,31 @@ describe('createSanctionsSync — harvest loop contract', () => {
       'bis_meu',
       'state_dtc',
       'state_acn',
+=======
+      "ofac_sdn",
+      "ofac_consolidated",
+      "eu",
+      "uk",
+      "un",
+      "us_bis_entity",
+      "us_bis_dpl",
+      "us_bis_unverified",
+>>>>>>> origin/dev
     ]);
-    expect(reports.find((r) => r.source === 'eu')).toEqual({
-      source: 'eu',
+    expect(reports.find((r) => r.source === "eu")).toEqual({
+      source: "eu",
       accepted: 1,
       pruned: 0,
       withheld: 0,
       rejected: { missingIdentifier: 1, unusableName: 1 },
     });
-    expect(reports.find((r) => r.source === 'un')).toEqual({
-      source: 'un',
+    expect(reports.find((r) => r.source === "un")).toEqual({
+      source: "un",
+      accepted: 1,
+      rejected: { missingIdentifier: 0, unusableName: 0 },
+    });
+    expect(reports.find((r) => r.source === "us_bis_entity")).toEqual({
+      source: "us_bis_entity",
       accepted: 1,
       pruned: 0,
       withheld: 0,
@@ -907,35 +1028,53 @@ describe('sanctions harvest — document completeness', () => {
 
 // ─── Boundedness: records arrive before the document does ──────────────────────
 
-describe('sanctions harvest — bounded memory', () => {
+describe("sanctions harvest — bounded memory", () => {
   it.each([
-    ['eu', DEFAULT_SOURCE_URLS.euFsf, '<export>', EU_ENTITY, 'eu:EU-1'],
-    ['uk', DEFAULT_SOURCE_URLS.ukSanctions, '<Designations>', UK_DESIGNATION, 'uk:UK-1'],
-    ['un', DEFAULT_SOURCE_URLS.unSc, '<CONSOLIDATED_LIST><INDIVIDUALS>', UN_INDIVIDUAL, 'un:UN-1'],
+    ["eu", DEFAULT_SOURCE_URLS.euFsf, "<export>", EU_ENTITY, "eu:EU-1"],
     [
-      'ofac_sdn',
+      "uk",
+      DEFAULT_SOURCE_URLS.ukSanctions,
+      "<Designations>",
+      UK_DESIGNATION,
+      "uk:UK-1",
+    ],
+    [
+      "un",
+      DEFAULT_SOURCE_URLS.unSc,
+      "<CONSOLIDATED_LIST><INDIVIDUALS>",
+      UN_INDIVIDUAL,
+      "un:UN-1",
+    ],
+    [
+      "ofac_sdn",
       DEFAULT_SOURCE_URLS.ofacSdn,
       `<Sanctions>${OFAC_REFS}<DistinctParties>`,
-      ofacParty('900', 'OFAC SDN Person'),
-      'ofac_sdn:900',
+      ofacParty("900", "OFAC SDN Person"),
+      "ofac_sdn:900",
     ],
   ] as const)(
-    'emits a %s record before the response body ends',
+    "emits a %s record before the response body ends",
     async (source, url, prologue, record, expectedId) => {
       const feed = pushStream();
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (input: string | URL | Request) => {
-          const requested =
-            typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-          if (requested !== url) return new Response('not found', { status: 404 });
-          return new Response(feed.stream, { status: 200 });
-        }),
-      );
+      globalThis.fetch = vi.fn(async (input: string | URL | Request) => {
+        const requested =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        if (requested !== url)
+          return new Response("not found", { status: 404 });
+        return new Response(feed.stream, { status: 200 });
+      }) as typeof globalThis.fetch;
 
-      const ingester = buildSanctionsIngesters().find((i) => i.source === source);
+      const ingester = buildSanctionsIngesters().find(
+        (i) => i.source === source,
+      );
       expect(ingester).toBeDefined();
-      const iterator = ingester!.harvest(new AbortController().signal)[Symbol.asyncIterator]();
+      const iterator = ingester!
+        .harvest(new AbortController().signal)
+        [Symbol.asyncIterator]();
       const pending = iterator.next();
       feed.push(prologue);
       feed.push(record);
@@ -944,31 +1083,58 @@ describe('sanctions harvest — bounded memory', () => {
       // anything here; a streaming one already has a complete record.
       const settled = await settledWithin(pending, 500);
       expect(settled).not.toBe(PENDING);
-      expect((settled as IteratorResult<NormalizedDesignation>).value?.id).toBe(expectedId);
+      expect((settled as IteratorResult<NormalizedDesignation>).value?.id).toBe(
+        expectedId,
+      );
 
       feed.close();
       await iterator.return?.(undefined);
     },
   );
 
-  it('emits the OFAC party before its programme block, and defers those fields', async () => {
+  it("emits the OFAC party before its programme block, and defers those fields", async () => {
     stubSourceFetch();
-    const ingester = buildSanctionsIngesters().find((i) => i.source === 'ofac_sdn');
-    const streamed = await collect(ingester!.harvest(new AbortController().signal));
+    const ingester = buildSanctionsIngesters().find(
+      (i) => i.source === "ofac_sdn",
+    );
+    const streamed = await collect(
+      ingester!.harvest(new AbortController().signal),
+    );
 
     // The party is emitted before <SanctionsEntries> is read, so the programme
     // fields arrive on the deferred side, not on the streamed record.
-    expect(streamed.map((d) => d.sourceEntryId)).toEqual(['900']);
+    expect(streamed.map((d) => d.sourceEntryId)).toEqual(["900"]);
     expect(streamed[0]?.program).toBeUndefined();
     expect(ingester!.deferredFields?.()).toEqual(
+<<<<<<< HEAD
       new Map([['900', { program: 'PROG-SDN', designationDate: '1999-03-04' }]]),
+=======
+      new Map([
+        [
+          "900",
+          {
+            program: "PROG-SDN",
+            designationDate: "1999-03-04",
+            addresses: [
+              { full: "900 Main Street, Artyom, Russia", country: "Russia" },
+            ],
+            identifiers: [
+              {
+                type: "Vessel Registration Identification",
+                value: "IMO SDN-123",
+              },
+            ],
+          },
+        ],
+      ]),
+>>>>>>> origin/dev
     );
   });
 });
 
 // ─── The deferred join, end to end through the mirror ──────────────────────────
 
-describe('OFAC deferred programme join', () => {
+describe("OFAC deferred programme join", () => {
   let harness: SeededService | undefined;
 
   afterEach(async () => {
@@ -983,60 +1149,88 @@ describe('OFAC deferred programme join', () => {
     stubSourceFetch(bodies);
     harness = await freshService();
     await harness.service.designations.runSync({
-      mode: 'init',
+      mode: "init",
       signal: new AbortController().signal,
     });
     const handle = await harness.service.designations.raw();
     const rows = handle
-      .prepare<Record<string, unknown>>(
-        `SELECT id, program, designation_date FROM designation ORDER BY id`,
-      )
+      .prepare<
+        Record<string, unknown>
+      >(`SELECT id, program, designation_date FROM designation ORDER BY id`)
       .all();
     return (id) => rows.find((r) => r.id === id);
   }
 
-  it('lands the programme fields on rows written before the block was read', async () => {
+  it("lands the programme fields on rows written before the block was read", async () => {
     const row = await syncAndRead(SOURCE_BODIES);
-    expect(row('ofac_sdn:900')).toEqual({
-      id: 'ofac_sdn:900',
-      program: 'PROG-SDN',
-      designation_date: '1999-03-04',
+    expect(row("ofac_sdn:900")).toEqual({
+      id: "ofac_sdn:900",
+      program: "PROG-SDN",
+      designation_date: "1999-03-04",
     });
-    expect(row('ofac_consolidated:901')).toEqual({
-      id: 'ofac_consolidated:901',
-      program: 'PROG-CONS',
-      designation_date: '1999-03-04',
+    expect(row("ofac_consolidated:901")).toEqual({
+      id: "ofac_consolidated:901",
+      program: "PROG-CONS",
+      designation_date: "1999-03-04",
     });
   });
 
+<<<<<<< HEAD
   it('leaves a party with no programme entry null, and invents no row for an orphan entry', async () => {
+=======
+  it("merges ID registration documents and addresses into payloads during mirror init", async () => {
+    stubSourceFetch(SOURCE_BODIES);
+    harness = await freshService();
+    await harness.service.designations.runSync({
+      mode: "init",
+      signal: new AbortController().signal,
+    });
+    const handle = await harness.service.designations.raw();
+    const row = handle
+      .prepare<{
+        payload: string;
+      }>("SELECT payload FROM designation WHERE id = ?")
+      .get("ofac_sdn:900");
+    const payload = JSON.parse(
+      row?.payload ?? "{}",
+    ) as NormalizedDesignation["payload"];
+    expect(payload.identifiers).toEqual([
+      { type: "Vessel Registration Identification", value: "IMO SDN-123" },
+    ]);
+    expect(payload.addresses).toEqual([
+      { full: "900 Main Street, Artyom, Russia", country: "Russia" },
+    ]);
+  });
+
+  it("leaves a party with no programme entry null, and invents no row for an orphan entry", async () => {
+>>>>>>> origin/dev
     const bodies = new Map(SOURCE_BODIES);
     bodies.set(
       DEFAULT_SOURCE_URLS.ofacSdn,
       `<Sanctions>${OFAC_REFS}
         <DistinctParties>
-          ${ofacParty('900', 'Party With Programme')}
-          ${ofacParty('910', 'Party Without Programme')}
+          ${ofacParty("900", "Party With Programme")}
+          ${ofacParty("910", "Party Without Programme")}
         </DistinctParties>
         <SanctionsEntries>
-          ${ofacEntry('900', 'PROG-SDN', '1999')}
-          ${ofacEntry('999', 'ORPHAN', '2001')}
+          ${ofacEntry("900", "PROG-SDN", "1999")}
+          ${ofacEntry("999", "ORPHAN", "2001")}
         </SanctionsEntries>
       </Sanctions>`,
     );
     const row = await syncAndRead(bodies);
 
-    expect(row('ofac_sdn:900')?.program).toBe('PROG-SDN');
+    expect(row("ofac_sdn:900")?.program).toBe("PROG-SDN");
     // Published with no SanctionsEntry — both columns stay null rather than
     // inheriting a neighbour's programme.
-    expect(row('ofac_sdn:910')).toEqual({
-      id: 'ofac_sdn:910',
+    expect(row("ofac_sdn:910")).toEqual({
+      id: "ofac_sdn:910",
       program: null,
       designation_date: null,
     });
     // A programme entry for a profile the document never published as a party
     // patches nothing; an UPDATE cannot mint an entity with no identity.
-    expect(row('ofac_sdn:999')).toBeUndefined();
+    expect(row("ofac_sdn:999")).toBeUndefined();
   });
 
   /** An SDN document of `count` parties from ref 1000 up, each with its programme entry. */
@@ -1166,10 +1360,10 @@ function designation(
     id: `${source}:${entryId}`,
     source,
     sourceEntryId: entryId,
-    entityType: 'person',
+    entityType: "person",
     primaryName,
     payload: {
-      aliases: aliases.map((name) => ({ name, nameType: 'aka' as const })),
+      aliases: aliases.map((name) => ({ name, nameType: "aka" as const })),
       identifiers: [],
       addresses: [],
       datesOfBirth: [],
@@ -1178,7 +1372,11 @@ function designation(
   };
 }
 
+<<<<<<< HEAD
 describe('rebuildSearchIndexes', () => {
+=======
+describe("rebuildNameIndex", () => {
+>>>>>>> origin/dev
   let harness: SeededService | undefined;
 
   afterEach(async () => {
@@ -1186,6 +1384,24 @@ describe('rebuildSearchIndexes', () => {
     harness = undefined;
   });
 
+<<<<<<< HEAD
+=======
+  async function seed(count: number): Promise<SeededService> {
+    harness = await freshService();
+    await harness.service.ingestDesignations(
+      Array.from({ length: count }, (_, i) =>
+        designation(
+          "un",
+          `R${String(i).padStart(4, "0")}`,
+          `Person Number ${i}`,
+          [`Alias ${i}`],
+        ),
+      ),
+    );
+    return harness;
+  }
+
+>>>>>>> origin/dev
   /**
    * More designations than one keyset slice holds, so the walk crosses slice
    * boundaries — where a cursor that failed to advance would loop, and one that
@@ -1193,6 +1409,7 @@ describe('rebuildSearchIndexes', () => {
    */
   const ACROSS_SLICES = 4500;
 
+<<<<<<< HEAD
   function designationAt(i: number, aliases: string[] = []): NormalizedDesignation {
     return designation('un', `R${String(i).padStart(4, '0')}`, `Person Number ${i}`, aliases);
   }
@@ -1215,9 +1432,15 @@ describe('rebuildSearchIndexes', () => {
 
   it('reindexes every designation and alias across slice boundaries, and is idempotent', async () => {
     const { service } = await seed();
+=======
+  it("reindexes every designation and alias across slice boundaries, and is idempotent", async () => {
+    const { service } = await seed(ACROSS_SLICES);
+>>>>>>> origin/dev
     const handle = await service.designations.raw();
     const count = (): number =>
-      handle.prepare<{ n: number }>(`SELECT COUNT(*) AS n FROM ${NAME_TABLE}`).get()?.n ?? 0;
+      handle
+        .prepare<{ n: number }>(`SELECT COUNT(*) AS n FROM ${NAME_TABLE}`)
+        .get()?.n ?? 0;
 
     await service.rebuildSearchIndexes();
     expect(count()).toBe(ACROSS_SLICES * 2); // one primary + one alias per designation
@@ -1226,31 +1449,37 @@ describe('rebuildSearchIndexes', () => {
 
     // Every designation is indexed exactly twice — no slice skipped, none repeated.
     const perDesignation = handle
-      .prepare<{ n: number; rows: number }>(
-        `SELECT COUNT(*) AS rows, COUNT(DISTINCT designation_id) AS n FROM ${NAME_TABLE}`,
-      )
+      .prepare<{
+        n: number;
+        rows: number;
+      }>(`SELECT COUNT(*) AS rows, COUNT(DISTINCT designation_id) AS n FROM ${NAME_TABLE}`)
       .get();
-    expect(perDesignation).toEqual({ n: ACROSS_SLICES, rows: ACROSS_SLICES * 2 });
+    expect(perDesignation).toEqual({
+      n: ACROSS_SLICES,
+      rows: ACROSS_SLICES * 2,
+    });
 
     const sample = handle
-      .prepare<{ name: string; name_type: string }>(
-        `SELECT name, name_type FROM ${NAME_TABLE} WHERE designation_id = 'un:R0007' ORDER BY name_type`,
-      )
+      .prepare<{
+        name: string;
+        name_type: string;
+      }>(`SELECT name, name_type FROM ${NAME_TABLE} WHERE designation_id = 'un:R0007' ORDER BY name_type`)
       .all();
     expect(sample).toEqual([
-      { name: 'Alias 7', name_type: 'aka' },
-      { name: 'Person Number 7', name_type: 'primary' },
+      { name: "Alias 7", name_type: "aka" },
+      { name: "Person Number 7", name_type: "primary" },
     ]);
     // A designation from the last slice is indexed too.
     expect(
       handle
-        .prepare<{ n: number }>(
-          `SELECT COUNT(*) AS n FROM ${NAME_TABLE} WHERE designation_id = 'un:R${String(ACROSS_SLICES - 1).padStart(4, '0')}'`,
-        )
+        .prepare<{
+          n: number;
+        }>(`SELECT COUNT(*) AS n FROM ${NAME_TABLE} WHERE designation_id = 'un:R${String(ACROSS_SLICES - 1).padStart(4, "0")}'`)
         .get()?.n,
     ).toBe(2);
   });
 
+<<<<<<< HEAD
   it('rebuilds the identifier index across slice boundaries, and is idempotent', async () => {
     const { service } = await seed((i) => {
       const d = designationAt(i);
@@ -1287,11 +1516,16 @@ describe('rebuildSearchIndexes', () => {
 
   it('reads the designation table in bounded slices', async () => {
     const { service } = await seed();
+=======
+  it("reads the designation table in bounded slices", async () => {
+    const { service } = await seed(ACROSS_SLICES);
+>>>>>>> origin/dev
     const handle = (await service.designations.raw()) as SqliteHandle;
     const original = handle.prepare.bind(handle);
     const designationReads: string[] = [];
     handle.prepare = ((sql: string) => {
-      if (/^\s*SELECT[\s\S]*FROM designation\b/i.test(sql)) designationReads.push(sql);
+      if (/^\s*SELECT[\s\S]*FROM designation\b/i.test(sql))
+        designationReads.push(sql);
       return original(sql);
     }) as typeof handle.prepare;
 

@@ -31,7 +31,22 @@ export const getDesignationTool = tool('sanctions_get_designation', {
     "Fetch the full record for one sanctions designation by source list + entry ID, the list's published reference number, or, for a UK or EU designation, the UN reference number it implements — the drill-in after sanctions_screen_name or sanctions_screen_identifier surfaces a candidate, or the lookup for a reference a notice cites (UN QDe.004, EU EU.27.28, UK OFSI Group ID, or UN TAe.010 on the UK list). Returns all published aliases, identifiers (passport, national ID, tax and registration numbers, SWIFT/BIC codes, digital-currency addresses, vessel call signs, aircraft tail and serial numbers, phone numbers, email addresses, websites), addresses, dates and places of birth at the precision the source published, nationalities, descriptive features (a vessel's flag, type, and tonnage; an aircraft's model and operator; a title or gender; sanctions notes; the UK measures imposed and designation source), sanctioning program, legal basis, designation date, the UN reference number a UK or EU designation implements, UK last-updated date, statement of reasons, parent companies, and subsidiaries (on uk), and paged bidirectional OFAC ProfileRelationship links (on ofac_sdn and ofac_consolidated). The record reflects exactly what the source published; missing fields mean the source omitted them. This is a screening aid — the designation record supports a compliance review, it is not itself a determination.",
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   input: z.object({
+<<<<<<< HEAD
     source: z.enum(SOURCE_CODES).describe('Which source list the entry belongs to.'),
+=======
+    source: z
+      .enum([
+        'ofac_sdn',
+        'ofac_consolidated',
+        'eu',
+        'uk',
+        'un',
+        'us_bis_entity',
+        'us_bis_dpl',
+        'us_bis_unverified',
+      ])
+      .describe('Which source list the entry belongs to.'),
+>>>>>>> origin/dev
     entryId: z
       .string()
       .min(1)
@@ -53,7 +68,22 @@ export const getDesignationTool = tool('sanctions_get_designation', {
       ),
   }),
   output: z.object({
+<<<<<<< HEAD
     source: z.enum(SOURCE_CODES).describe('Source list the entry belongs to.'),
+=======
+    source: z
+      .enum([
+        'ofac_sdn',
+        'ofac_consolidated',
+        'eu',
+        'uk',
+        'un',
+        'us_bis_entity',
+        'us_bis_dpl',
+        'us_bis_unverified',
+      ])
+      .describe('Source list the entry belongs to.'),
+>>>>>>> origin/dev
     sourceLabel: z.string().describe('Human-readable name of the source list.'),
     sourceEntryId: z.string().describe("The source list's own entry ID."),
     referenceNumber: z

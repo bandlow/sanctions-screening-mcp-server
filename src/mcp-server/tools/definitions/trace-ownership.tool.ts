@@ -513,10 +513,24 @@ export const traceOwnershipTool = tool('sanctions_trace_ownership', {
                 z
                   .object({
                     source: z
+<<<<<<< HEAD
                       .enum(SOURCE_CODES)
                       .describe(
                         'Source of primaryName. Grouped OFAC hits use SDN unless Consolidated matched alone or better. Evidence and sources cover both records.',
                       ),
+=======
+                      .enum([
+                        'ofac_sdn',
+                        'ofac_consolidated',
+                        'eu',
+                        'uk',
+                        'un',
+                        'us_bis_entity',
+                        'us_bis_dpl',
+                        'us_bis_unverified',
+                      ])
+                      .describe('Watchlist the candidate is on.'),
+>>>>>>> origin/dev
                     sourceLabel: z.string().describe('Human-readable source list name.'),
                     sourceEntryId: z
                       .string()
@@ -840,12 +854,16 @@ export const traceOwnershipTool = tool('sanctions_trace_ownership', {
                   // The per-node screen never pages, so whatever the cap left
                   // behind is everything past the hits returned here.
                   hasMore: screen.hits.length < screen.totalAvailable,
+<<<<<<< HEAD
                   screenedInputs: screen.screenedInputs,
+=======
+>>>>>>> origin/dev
                 },
                 sanctionsHits: screen.hits.map((h) => ({
                   source: h.source,
                   sourceLabel: SOURCE_LABELS[h.source],
                   sourceEntryId: h.sourceEntryId,
+<<<<<<< HEAD
                   sources: h.sources,
                   primaryName: h.primaryName,
                   ...(h.matchedName !== undefined ? { matchedName: h.matchedName } : {}),
@@ -853,6 +871,12 @@ export const traceOwnershipTool = tool('sanctions_trace_ownership', {
                   ...(h.score !== undefined ? { score: h.score } : {}),
                   ...(h.matchedIdentifiers ? { matchedIdentifiers: h.matchedIdentifiers } : {}),
                   matchedOn: h.matchedOn,
+=======
+                  primaryName: h.primaryName,
+                  matchedName: h.matchedName,
+                  matchType: h.matchType,
+                  ...(h.score !== undefined ? { score: h.score } : {}),
+>>>>>>> origin/dev
                 })),
               }
             : {}),
@@ -1029,9 +1053,15 @@ export const traceOwnershipTool = tool('sanctions_trace_ownership', {
       if (node.sanctionsScreen) {
         const s = node.sanctionsScreen;
         lines.push(
+<<<<<<< HEAD
           `  - Screen coverage: showing ${hits.length} of ${s.totalAvailable} potential match(es) (count basis: ${s.totalAvailableBasis}); more available: ${s.hasMore}${
             s.hasMore
               ? ` — ${crossReferencePointer(hasRecord ? node.legalName : undefined, node.lei, s.screenedInputs)}`
+=======
+          `  - Screen coverage: showing ${node.sanctionsHits?.length ?? 0} of ${s.totalAvailable} potential match(es) (count basis: ${s.totalAvailableBasis}); more available: ${s.hasMore}${
+            s.hasMore
+              ? ` — screen "${node.legalName}" with sanctions_screen_name to page through the rest.`
+>>>>>>> origin/dev
               : ''
           }`,
         );

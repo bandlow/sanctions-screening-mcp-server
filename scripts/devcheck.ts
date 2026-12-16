@@ -137,9 +137,11 @@ export interface DevcheckConfig {
     allowlist?: string[];
   };
   skillsSync?: {
+    enabled?: boolean;
     ignore?: string[];
   };
   skillVersions?: {
+    enabled?: boolean;
     ignore?: string[];
   };
   /** Pathspecs the TODOs/FIXMEs step excludes, read by {@link todosIgnoreExcludes}. */
@@ -1039,9 +1041,19 @@ export const ALL_CHECKS: readonly Check[] = [
     name: 'Skills Sync',
     flag: '--no-skills-sync',
     canFix: false,
+<<<<<<< HEAD
     getCommand: (ctx) => {
       const hasSkills = existsSync(path.join(ctx.rootDir, 'framework-skills'));
       const hasLegacySkills = existsSync(path.join(ctx.rootDir, 'skills'));
+=======
+    // Compares canonical skills/ against local mirrors (.agents/skills, .claude/skills).
+    // Skipped when skills/ or both mirrors are absent (non-mirrored projects).
+    // Drift is demoted to a warning via isSuccess — intentional ignores live in
+    // devcheck.config.json `skillsSync.ignore`.
+    getCommand: () => {
+      if (DEVCHECK_CONFIG.skillsSync?.enabled === false) return null;
+      const hasSkills = existsSync(path.join(ROOT_DIR, 'skills'));
+>>>>>>> origin/dev
       const hasMirrors =
         existsSync(path.join(ctx.rootDir, '.agents/skills')) ||
         existsSync(path.join(ctx.rootDir, '.claude/skills'));
@@ -1056,8 +1068,18 @@ export const ALL_CHECKS: readonly Check[] = [
     name: 'Skill Versions',
     flag: '--no-skill-versions',
     canFix: false,
+<<<<<<< HEAD
     getCommand: (ctx) => {
       if (!existsSync(path.join(ctx.rootDir, 'framework-skills'))) return null;
+=======
+    // Flags skills/<name>/SKILL.md body changes (vs HEAD) that lack a metadata.version
+    // bump (#99). Skipped when skills/ is absent. Drift is demoted to a warning via
+    // isSuccess — the typo/whitespace carve-out lives in devcheck.config.json
+    // `skillVersions.ignore`.
+    getCommand: () => {
+      if (DEVCHECK_CONFIG.skillVersions?.enabled === false) return null;
+      if (!existsSync(path.join(ROOT_DIR, 'skills'))) return null;
+>>>>>>> origin/dev
       return ['bun', 'run', 'scripts/check-skill-versions.ts'];
     },
     evaluate: demoteCleanDrift,

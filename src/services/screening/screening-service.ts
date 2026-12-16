@@ -14,6 +14,7 @@
  * @module services/screening/screening-service
  */
 
+<<<<<<< HEAD
 import type { Context } from '@cyanheads/mcp-ts-core';
 import type { AppConfig } from '@cyanheads/mcp-ts-core/config';
 import type {
@@ -38,13 +39,26 @@ import {
   identifierKey,
   identifierProbes,
 } from '@/services/screening/identifier-matching.js';
+=======
+import type { Context } from "@cyanheads/mcp-ts-core";
+import type { AppConfig } from "@cyanheads/mcp-ts-core/config";
+import type {
+  Mirror,
+  SqliteHandle,
+  SyncPage,
+} from "@cyanheads/mcp-ts-core/mirror";
+import { defineMirror, sqliteMirrorStore } from "@cyanheads/mcp-ts-core/mirror";
+import type { StorageService } from "@cyanheads/mcp-ts-core/storage";
+import { logger, requestContextService } from "@cyanheads/mcp-ts-core/utils";
+import { getServerConfig, type ServerConfig } from "@/config/server-config.js";
+>>>>>>> origin/dev
 import {
   createSanctionsSync,
   type DeferredColumns,
   type DeferredDesignationFields,
   type HarvestOutcome,
   type SanctionsIngester,
-} from '@/services/screening/sanctions-ingest.js';
+} from "@/services/screening/sanctions-ingest.js";
 import {
   createLeiNameNormalizedIndex,
   DESIGNATION_RELATIONSHIP_TABLE,
@@ -73,8 +87,12 @@ import {
   NAME_INDEX_STAMP_TABLE,
   NAME_SUPPLEMENT_FTS_TABLE,
   NAME_TABLE,
+<<<<<<< HEAD
   SOURCE_HARVEST_TABLE,
 } from '@/services/screening/schema.js';
+=======
+} from "@/services/screening/schema.js";
+>>>>>>> origin/dev
 import {
   buildFtsMatch,
   buildLegalFormFtsMatch,
@@ -95,7 +113,7 @@ import {
   soundKeys,
   splitOnStoplist,
   tokenize,
-} from '@/services/screening/text-matching.js';
+} from "@/services/screening/text-matching.js";
 import type {
   DesignationPayload,
   DesignationRelationship,
@@ -118,6 +136,7 @@ import type {
   ReportingExceptionChange,
   ScreeningHit,
   SourceCode,
+<<<<<<< HEAD
 } from '@/services/screening/types.js';
 import {
   isOfacSource,
@@ -125,6 +144,12 @@ import {
   SOURCE_CODES,
   UNKNOWN_NAME_TYPE,
 } from '@/services/screening/types.js';
+=======
+} from "@/services/screening/types.js";
+import { SOURCE_CODES } from "@/services/screening/types.js";
+
+type ServiceLogContext = Pick<Context, "log">;
+>>>>>>> origin/dev
 
 /** A loaded source's provenance + freshness, surfaced by `sanctions_list_sources`. */
 export interface SourceStatus {
@@ -190,7 +215,7 @@ export interface SanctionsFreshness {
  * and more matches may exist beyond it. Never present a bound as a total. Either
  * way, every match the count includes is reachable by paging.
  */
-export type CountBasis = 'exact' | 'lower_bound';
+export type CountBasis = "exact" | "lower_bound";
 
 /**
  * The lists a strict hit does not settle for a query holding a letter outside
@@ -225,9 +250,23 @@ export interface ScreenNameOptions {
    * heavily flagged. There, no strict hit is the correct, honest answer.
    */
   autoFallback?: boolean;
+<<<<<<< HEAD
   entityType: EntityType | 'any';
   /** Read corroborating designation details for the returned page. Defaults to false. */
   includeDetails?: boolean;
+=======
+  address?: {
+    /** Street fragment to require in the published address line. */
+    street?: string;
+    /** House-number fragment to require in the published address line. */
+    houseNumber?: string;
+    /** Postal-code fragment to require in the published address line. */
+    postalCode?: string;
+    /** Country fragment to require in address country/full line. */
+    country?: string;
+  };
+  entityType: EntityType | "any";
+>>>>>>> origin/dev
   limit: number;
   matchMode: MatchMode;
   /** Jaro-Winkler floor for fuzzy hits; defaults to config `fuzzyMinScore`. */
@@ -275,6 +314,45 @@ export interface ScreenNameResult {
   totalAvailableBasis: CountBasis;
 }
 
+<<<<<<< HEAD
+=======
+/** Options for {@link ScreeningService.searchIdentifier}. */
+export interface SearchIdentifierOptions {
+  entityType: EntityType | "any";
+  /** Restrict to identifier types containing this text, folded case-insensitively. */
+  identifierType?: string;
+  limit: number;
+  /** Zero-based index of the first hit to return; defaults to 0. */
+  offset?: number;
+  query: string;
+  sources: SourceCode[];
+}
+
+/** One identifier search hit with enough provenance to drill into the designation. */
+export interface IdentifierSearchHit {
+  designationDate?: string;
+  designationId: string;
+  entityType: EntityType;
+  identifier: {
+    country?: string;
+    type: string;
+    value: string;
+  };
+  matchType: "exact" | "contains";
+  primaryName: string;
+  program?: string;
+  source: SourceCode;
+  sourceEntryId: string;
+}
+
+/** Result of an identifier search pass. */
+export interface SearchIdentifierResult {
+  hits: IdentifierSearchHit[];
+  normalizedQuery: string;
+  totalAvailable: number;
+}
+
+>>>>>>> origin/dev
 /** Options for {@link ScreeningService.resolveEntity}. */
 export interface ResolveEntityOptions {
   /**
@@ -288,8 +366,12 @@ export interface ResolveEntityOptions {
   /** Zero-based index of the first candidate to return; defaults to 0. */
   offset?: number;
   query: string;
+<<<<<<< HEAD
   /** `issued` matches ISSUED, `lapsed` exactly LAPSED; `any` applies no status predicate. */
   status: 'any' | 'issued' | 'lapsed';
+=======
+  status: "any" | "issued" | "lapsed";
+>>>>>>> origin/dev
 }
 
 /** Result of an LEI resolution pass. */
@@ -513,6 +595,7 @@ interface BoundedScan<T> {
   results: T[];
 }
 
+<<<<<<< HEAD
 /** A fuzzy pass: its ranked hits plus whether the candidate bound cut its pool. */
 interface FuzzyPass<T> {
   hits: T[];
@@ -521,6 +604,40 @@ interface FuzzyPass<T> {
    * were never scored (see `CandidatePool.bounded`).
    */
   poolBounded: boolean;
+=======
+/** Append deferred identifiers without duplicating already-persisted source values. */
+function mergePayloadDetails(
+  payload: DesignationPayload,
+  details: Pick<DesignationPayload, "addresses" | "identifiers">,
+): string {
+  const seenIdentifiers = new Set(
+    payload.identifiers.map(
+      (id) => `${id.type}\0${id.value}\0${id.country ?? ""}`,
+    ),
+  );
+  const identifiers = [...payload.identifiers];
+  for (const identifier of details.identifiers) {
+    const key = `${identifier.type}\0${identifier.value}\0${identifier.country ?? ""}`;
+    if (seenIdentifiers.has(key)) continue;
+    seenIdentifiers.add(key);
+    identifiers.push(identifier);
+  }
+
+  const seenAddresses = new Set(
+    payload.addresses.map(
+      (address) => `${address.full}\0${address.country ?? ""}`,
+    ),
+  );
+  const addresses = [...payload.addresses];
+  for (const address of details.addresses) {
+    const key = `${address.full}\0${address.country ?? ""}`;
+    if (seenAddresses.has(key)) continue;
+    seenAddresses.add(key);
+    addresses.push(address);
+  }
+
+  return JSON.stringify({ ...payload, addresses, identifiers });
+>>>>>>> origin/dev
 }
 
 /**
@@ -549,12 +666,21 @@ export class ScreeningService {
     // applies deltas, and is far larger). The GLEIF file is a sibling of the
     // configured sanctions path.
     this.designationMirror = defineMirror({
+<<<<<<< HEAD
       name: 'sanctions-designations',
       store: sqliteMirrorStore({ path: config.mirrorPath, ...designationStoreSpec }),
+=======
+      name: "sanctions-designations",
+      store: sqliteMirrorStore({
+        path: config.mirrorPath,
+        ...designationStoreSpec,
+      }),
+>>>>>>> origin/dev
       // The harvest streams, so a source's trailing columns (OFAC publishes its
       // programme block after every party) arrive after those rows are written —
       // the sync patches them through the service rather than re-stating rows.
       sync: createSanctionsSync({
+<<<<<<< HEAD
         applyDeferredFields: (source, fields, kept) =>
           this.applyDeferredFields(source, fields, kept),
         replaceRelationships: (source, relationships) =>
@@ -569,6 +695,21 @@ export class ScreeningService {
             requestContextService.createRequestContext({
               operation: 'mirror.sync.source',
               additionalContext: { ...failure },
+=======
+        applyDeferredFields: (source, fields) =>
+          this.applyDeferredFields(source, fields),
+        onSourceReport: (report) =>
+          logger.info(
+            "Sanctions harvest — source complete",
+            requestContextService.createRequestContext({
+              operation: "mirror.sync.source",
+              additionalContext: {
+                source: report.source,
+                accepted: report.accepted,
+                rejectedMissingIdentifier: report.rejected.missingIdentifier,
+                rejectedUnusableName: report.rejected.unusableName,
+              },
+>>>>>>> origin/dev
             }),
           );
         },
@@ -598,11 +739,22 @@ export class ScreeningService {
     });
 
     this.leiMirror = defineMirror({
+<<<<<<< HEAD
       name: 'gleif-entities',
       store: sqliteMirrorStore({ path: gleifPath(config.mirrorPath), ...leiStoreSpec }),
       // GLEIF ingest is driven directly through the ingest methods (golden-copy
       // load + checkpointed delta refresh, `gleif-sync.ts`), so the mirror's own
       // sync yields no pages.
+=======
+      name: "gleif-entities",
+      store: sqliteMirrorStore({
+        path: gleifPath(config.mirrorPath),
+        ...leiStoreSpec,
+      }),
+      // GLEIF ingest is driven directly via ingestLeiEntities/ingestLeiRelationships
+      // (golden-copy init + delta refresh), so the mirror's own sync yields no
+      // pages — the lifecycle scripts call the ingest methods.
+>>>>>>> origin/dev
       sync: emptySync,
     });
   }
@@ -745,7 +897,9 @@ export class ScreeningService {
    * identifier index for exactly those designations — all in one transaction.
    * Idempotent per id.
    */
-  async ingestDesignations(designations: NormalizedDesignation[]): Promise<void> {
+  async ingestDesignations(
+    designations: NormalizedDesignation[],
+  ): Promise<void> {
     if (designations.length === 0) return;
     const handle = await this.designationHandle();
 
@@ -764,10 +918,19 @@ export class ScreeningService {
            reference_number=excluded.reference_number,
            un_reference_number=excluded.un_reference_number, payload=excluded.payload`,
       );
+<<<<<<< HEAD
       const deleteNames = handle.prepare(`DELETE FROM ${NAME_TABLE} WHERE designation_id = ?`);
       const insertName = prepareNameInsert(handle);
       const deleteIdentifiers = handle.prepare(
         `DELETE FROM ${IDENTIFIER_TABLE} WHERE designation_id = ?`,
+=======
+      const deleteNames = handle.prepare(
+        `DELETE FROM ${NAME_TABLE} WHERE designation_id = ?`,
+      );
+      const insertName = handle.prepare(
+        `INSERT INTO ${NAME_TABLE} (designation_id, name, normalized, phonetic, name_type)
+         VALUES (?, ?, ?, ?, ?)`,
+>>>>>>> origin/dev
       );
       const insertIdentifier = prepareIdentifierInsert(handle);
 
@@ -788,9 +951,23 @@ export class ScreeningService {
         );
 
         deleteNames.run(d.id);
+<<<<<<< HEAD
         writeNames(insertName, d.id, d.primaryName, d.payload.aliases);
         deleteIdentifiers.run(d.id);
         writeIdentifiers(insertIdentifier, d.id, d.payload.identifiers);
+=======
+        for (const rec of this.allNames(d)) {
+          const normalized = fold(rec.name);
+          if (!normalized) continue;
+          insertName.run(
+            d.id,
+            rec.name,
+            normalized,
+            doubleMetaphone(normalized),
+            rec.nameType,
+          );
+        }
+>>>>>>> origin/dev
       }
     });
   }
@@ -813,14 +990,20 @@ export class ScreeningService {
   async applyDeferredFields(
     source: SourceCode,
     fields: DeferredDesignationFields,
+<<<<<<< HEAD
     kept: ReadonlySet<string>,
   ): Promise<void> {
+=======
+  ): Promise<void> {
+    if (fields.size === 0) return;
+>>>>>>> origin/dev
     const handle = await this.designationHandle();
     const prefix = `${source}:`;
     handle.transaction(() => {
       const update = handle.prepare(
         `UPDATE designation SET program = ?, legal_basis = ?, designation_date = ? WHERE id = ?`,
       );
+<<<<<<< HEAD
       for (const id of kept) {
         const value = fields.get(id.slice(prefix.length));
         update.run(
@@ -828,6 +1011,27 @@ export class ScreeningService {
           value?.legalBasis ?? null,
           value?.designationDate ?? null,
           id,
+=======
+      for (const [entryId, value] of fields) {
+        const row = select.get(source, entryId);
+        if (!row) continue;
+        const payload =
+          value.identifiers?.length || value.addresses?.length
+            ? mergePayloadDetails(
+                JSON.parse(row.payload) as DesignationPayload,
+                {
+                  addresses: value.addresses ?? [],
+                  identifiers: value.identifiers ?? [],
+                },
+              )
+            : row.payload;
+        update.run(
+          value.program ?? null,
+          value.designationDate ?? null,
+          payload,
+          source,
+          entryId,
+>>>>>>> origin/dev
         );
       }
     });
@@ -914,6 +1118,7 @@ export class ScreeningService {
     const state = await this.designationMirror.store.readState();
     const stamp = syncStamp(state);
     handle.transaction(() => {
+<<<<<<< HEAD
       /**
        * A full projection is cheaper as one FTS build than individual deletion
        * and insertion postings. Restore triggers before publishing the replacement;
@@ -992,10 +1197,62 @@ export class ScreeningService {
         );
         deleteNames.run(e.lei);
         writeLeiNames(insertName, e, insertSignature);
+=======
+      handle.exec(`DELETE FROM ${NAME_TABLE}`);
+      let cursor = "";
+      for (;;) {
+        const rows = slice.all(cursor);
+        if (rows.length === 0) return;
+        for (const row of rows) {
+          const payload = JSON.parse(row.payload) as DesignationPayload;
+          const names: NameRecord[] = [
+            { name: row.primary_name, nameType: "primary" },
+            ...payload.aliases,
+          ];
+          for (const rec of names) {
+            const normalized = fold(rec.name);
+            if (!normalized) continue;
+            insertName.run(
+              row.id,
+              rec.name,
+              normalized,
+              doubleMetaphone(normalized),
+              rec.nameType,
+            );
+          }
+        }
+        cursor = rows[rows.length - 1]?.id ?? cursor;
+>>>>>>> origin/dev
       }
     });
   }
 
+<<<<<<< HEAD
+=======
+  /** Apply a batch of GLEIF Level 1 entity records via the LEI mirror store. */
+  async ingestLeiEntities(entities: NormalizedLeiEntity[]): Promise<void> {
+    if (entities.length === 0) return;
+    await this.leiMirror.store.applyBatch(
+      entities.map((e) => ({
+        lei: e.lei,
+        legal_name: e.legalName,
+        normalized_name: fold(e.legalName),
+        other_names: JSON.stringify(e.otherNames),
+        jurisdiction: e.jurisdiction ?? null,
+        status: e.status ?? null,
+        legal_address: e.legalAddress ?? null,
+        headquarters_address: e.headquartersAddress ?? null,
+        registration_authority_id: e.registrationAuthorityId ?? null,
+        registration_authority_entity_id:
+          e.registrationAuthorityEntityId ?? null,
+        last_update: e.lastUpdate ?? null,
+        payload: JSON.stringify(e),
+      })),
+      [],
+    );
+  }
+
+>>>>>>> origin/dev
   /**
    * Apply a batch of GLEIF Level 2 records in document order, each on its own
    * (child, parent, type) key: a record GLEIF marked deleted removes its row, any
@@ -1010,11 +1267,22 @@ export class ScreeningService {
     const handle = await this.leiHandle();
 
     handle.transaction(() => {
+<<<<<<< HEAD
       const remove = handle.prepare(
         `DELETE FROM ${LEI_RELATIONSHIP_TABLE}
          WHERE child_lei = ? AND parent_lei = ? AND relationship_type = ?`,
       );
       const upsert = handle.prepare(
+=======
+      if (replaceByChild) {
+        const clear = handle.prepare(
+          `DELETE FROM ${LEI_RELATIONSHIP_TABLE} WHERE child_lei = ?`,
+        );
+        for (const child of new Set(relationships.map((r) => r.childLei)))
+          clear.run(child);
+      }
+      const insert = handle.prepare(
+>>>>>>> origin/dev
         `INSERT OR REPLACE INTO ${LEI_RELATIONSHIP_TABLE}
            (child_lei, parent_lei, relationship_type, relationship_status, relationship_period)
          VALUES (?, ?, ?, ?, ?)`,
@@ -1041,6 +1309,7 @@ export class ScreeningService {
     handle.exec(`DELETE FROM ${LEI_RELATIONSHIP_TABLE}`);
   }
 
+<<<<<<< HEAD
   /**
    * Apply a batch of reporting-exception records in document order, each on its
    * (LEI, category) key: a record GLEIF marked deleted removes its row, any other
@@ -1109,6 +1378,14 @@ export class ScreeningService {
    */
   async reportingExceptionsLoaded(): Promise<boolean> {
     return (await this.gleifCheckpoint()).repex !== undefined;
+=======
+  /** Primary name + aliases as one list, primary first. */
+  private allNames(d: NormalizedDesignation): NameRecord[] {
+    return [
+      { name: d.primaryName, nameType: "primary" as const },
+      ...d.payload.aliases,
+    ];
+>>>>>>> origin/dev
   }
 
   /**
@@ -1119,7 +1396,7 @@ export class ScreeningService {
    */
   async markSanctionsReady(total: number): Promise<void> {
     await this.designationMirror.store.writeState({
-      status: 'complete',
+      status: "complete",
       completedAt: new Date().toISOString(),
       total,
     });
@@ -1152,8 +1429,13 @@ export class ScreeningService {
     const signaturesIndexed = leiSignaturesIndexed(await this.leiHandle());
     const completedAt = new Date().toISOString();
     await this.leiMirror.store.writeState({
+<<<<<<< HEAD
       status: 'complete',
       completedAt,
+=======
+      status: "complete",
+      completedAt: new Date().toISOString(),
+>>>>>>> origin/dev
       total,
       ...(Object.keys(kept).length > 0 ? { checkpoint: JSON.stringify(kept) } : {}),
     });
@@ -1251,10 +1533,41 @@ export class ScreeningService {
   }
 
   /**
+<<<<<<< HEAD
    * Load a synthetic fixture into both mirrors, build the exact-name index as the
    * mirror scripts do, and mark them ready, reporting exceptions and entity status
    * recorded as loaded. For tests and a quick local smoke run — NOT the real corpus, which
    * loads via `mirror:init`.
+=======
+   * After a GLEIF delta apply, advance the LEI mirror's freshness — a fresh
+   * `completedAt` and the resulting live entity count as `total` — so
+   * `sanctions_list_sources` / `sanctions://sources` report the data actually
+   * loaded, not the last init's timestamp.
+   *
+   * Guarded: freshness advances ONLY when the mirror is already ready (a full sync
+   * has completed). Applying a small delta to a never-initialized mirror is not
+   * completion, so a delta must never flip an empty GLEIF mirror to ready — the
+   * caller logs a notice and leaves it for `mirror:init`. `total` is the live
+   * entity count from {@link leiReadiness}, never the size of the delta batch just
+   * applied. `writeState` preserves `completedAt`/`total` when omitted, so
+   * {@link markLeiReady} passes all three (`status`, `completedAt`, `total`)
+   * explicitly to actually move them.
+   */
+  async advanceLeiFreshnessIfReady(): Promise<{
+    advanced: boolean;
+    entityCount: number;
+  }> {
+    const readiness = await this.leiReadiness();
+    if (!readiness.ready)
+      return { advanced: false, entityCount: readiness.entityCount };
+    await this.markLeiReady(readiness.entityCount);
+    return { advanced: true, entityCount: readiness.entityCount };
+  }
+
+  /**
+   * Load a synthetic fixture into both mirrors and mark them ready. For tests and
+   * a quick local smoke run — NOT the real corpus, which loads via `mirror:init`.
+>>>>>>> origin/dev
    */
   async seedFixtures(fixtures: {
     designations: NormalizedDesignation[];
@@ -1280,6 +1593,7 @@ export class ScreeningService {
 
   /**
    * Screen a name against the loaded sanctions lists. Strict mode runs exact
+<<<<<<< HEAD
    * then all-tokens-present (FTS5), a legal form counting in any spelling of
    * the same form (`LEGAL_FORM_SPELLINGS`). A fuzzy pass adds Jaro-Winkler + phonetic
    * scoring against the per-alias index: over every selected list in fuzzy mode,
@@ -1292,6 +1606,15 @@ export class ScreeningService {
    * the names holding a whole romanized word for each native word ({@link runRomanizedRead}).
    */
   async screenName(opts: ScreenNameOptions, ctx: Pick<Context, 'log'>): Promise<ScreenNameResult> {
+=======
+   * then all-query-tokens-as-token-or-prefix-present (FTS5). Fuzzy mode (explicit, or auto when strict is
+   * empty) adds Jaro-Winkler + phonetic scoring against the per-alias index.
+   */
+  async screenName(
+    opts: ScreenNameOptions,
+    ctx: ServiceLogContext,
+  ): Promise<ScreenNameResult> {
+>>>>>>> origin/dev
     const normalizedQuery = fold(opts.query);
     const queryTokens = tokenize(normalizedQuery);
     const handle = await this.designationHandle();
@@ -1303,6 +1626,7 @@ export class ScreeningService {
     // anyway so the service stays injection-safe for any future caller that
     // reaches it without re-validating (matches the jurisdiction handling below).
     const typeFilter =
+<<<<<<< HEAD
       opts.entityType === 'any'
         ? ''
         : ` AND d.entity_type IN ('${this.escapeLiteral(opts.entityType)}', 'unknown')`;
@@ -1399,9 +1723,72 @@ export class ScreeningService {
         ? { fuzzyCount: fuzzy.hits.length, fuzzySources, poolBounded: fuzzy.poolBounded, minScore }
         : {}),
       ...(romanizedHits ? { romanizedCount: romanizedHits.length, romanizedSources } : {}),
+=======
+      opts.entityType === "any"
+        ? ""
+        : ` AND d.entity_type = '${this.escapeLiteral(opts.entityType)}'`;
+
+    // Step 1+2: exact-normalized, then strict all-query-tokens token/prefix present (FTS5 AND).
+    const strict = this.runStrict(handle, {
+      normalizedQuery,
+      sourceFilter,
+      typeFilter,
+    });
+    const strictHits = this.applyAddressFilter(
+      handle,
+      strict.results,
+      opts.address,
+    );
+
+    // Explicit fuzzy always runs fuzzy; strict auto-upgrades to fuzzy on an empty
+    // result ONLY when auto-fallback is enabled (the default — off for internal
+    // cross-reference screens, see ScreenNameOptions.autoFallback).
+    const wantFuzzy =
+      opts.matchMode === "fuzzy" ||
+      (opts.autoFallback !== false && strictHits.length === 0);
+    if (!wantFuzzy || queryTokens.length === 0) {
+      ctx.log.debug("Strict screening complete", {
+        normalizedQuery,
+        hitCount: strictHits.length,
+      });
+      return {
+        hits: strictHits.slice(offset, offset + opts.limit),
+        modeUsed: "strict",
+        normalizedQuery,
+        fuzzyFallbackTriggered: false,
+        totalAvailable: strictHits.length,
+        totalAvailableBasis: strict.capped ? "lower_bound" : "exact",
+      };
+    }
+
+    // Step 3/3b: fuzzy (Jaro-Winkler) + phonetic over the candidate pool.
+    const minScore = opts.minScore ?? this.config.fuzzyMinScore;
+    const fuzzyHits = this.runFuzzy(handle, {
+      normalizedQuery,
+      queryTokens,
+      sourceFilter,
+      typeFilter,
+      minScore,
+      cap: this.config.fuzzyMaxResults,
+    });
+    const fuzzyFiltered = this.applyAddressFilter(
+      handle,
+      fuzzyHits,
+      opts.address,
+    );
+
+    // Merge: keep strict hits (deterministic, unscored) ahead of fuzzy, dedup by id.
+    const merged = this.mergeHits(strictHits, fuzzyFiltered);
+    ctx.log.debug("Fuzzy screening complete", {
+      normalizedQuery,
+      strictCount: strictHits.length,
+      fuzzyCount: fuzzyFiltered.length,
+      minScore,
+>>>>>>> origin/dev
     });
     const page = completeOfacSources(handle, ranked.slice(offset, offset + opts.limit), selected);
     return {
+<<<<<<< HEAD
       hits: opts.includeDetails ? withScreeningDetails(handle, page) : page,
       modeUsed: fuzzy && !completion ? 'fuzzy' : 'strict',
       normalizedQuery,
@@ -1437,6 +1824,88 @@ export class ScreeningService {
    * common token on the lists reaches 6,940 of 102,467 alias rows — so the set it
    * returns is the whole strict set.
    */
+=======
+      hits: merged.slice(offset, offset + opts.limit),
+      modeUsed: "fuzzy",
+      normalizedQuery,
+      fuzzyFallbackTriggered:
+        opts.matchMode === "strict" && strictHits.length === 0,
+      totalAvailable: merged.length,
+      // The fuzzy pool comes from bounded blocking queries and is truncated to
+      // `fuzzyMaxResults` before the merge, so no fuzzy-mode count can be a
+      // corpus-wide total — it is always a floor on what scoring actually saw.
+      totalAvailableBasis: "lower_bound",
+    };
+  }
+
+  private sourceFilterClause(sources: SourceCode[]): string {
+    if (sources.length === 0 || sources.length === SOURCE_CODES.length)
+      return "";
+    // Source codes are enum-constrained upstream; escape at the sink regardless
+    // so the IN-list stays injection-safe independent of the caller.
+    const list = sources.map((s) => `'${this.escapeLiteral(s)}'`).join(", ");
+    return ` AND d.source IN (${list})`;
+  }
+
+  private applyAddressFilter(
+    handle: SqliteHandle,
+    hits: ScreeningHit[],
+    address: ScreenNameOptions["address"],
+  ): ScreeningHit[] {
+    const normalized = {
+      street: fold(address?.street ?? ""),
+      houseNumber: fold(address?.houseNumber ?? ""),
+      postalCode: fold(address?.postalCode ?? ""),
+      country: fold(address?.country ?? ""),
+    };
+    const hasFilter =
+      normalized.street.length > 0 ||
+      normalized.houseNumber.length > 0 ||
+      normalized.postalCode.length > 0 ||
+      normalized.country.length > 0;
+    if (!hasFilter || hits.length === 0) return hits;
+
+    const placeholders = hits.map(() => "?").join(", ");
+    const rows = handle
+      .prepare<{
+        id: string;
+        payload: string;
+      }>(`SELECT id, payload FROM designation WHERE id IN (${placeholders})`)
+      .all(...hits.map((h) => h.designationId));
+    const payloadById = new Map(
+      rows.map((row) => [
+        row.id,
+        JSON.parse(row.payload) as DesignationPayload,
+      ]),
+    );
+
+    return hits.filter((hit) => {
+      const payload = payloadById.get(hit.designationId);
+      if (!payload) return false;
+      return payload.addresses.some((addr) => {
+        const full = fold(addr.full);
+        const country = fold(addr.country ?? "");
+
+        if (normalized.street && !full.includes(normalized.street))
+          return false;
+        if (normalized.houseNumber && !full.includes(normalized.houseNumber))
+          return false;
+        if (normalized.postalCode && !full.includes(normalized.postalCode))
+          return false;
+        if (
+          normalized.country &&
+          !country.includes(normalized.country) &&
+          !full.includes(normalized.country)
+        ) {
+          return false;
+        }
+
+        return true;
+      });
+    });
+  }
+
+>>>>>>> origin/dev
   private runStrict(
     handle: SqliteHandle,
     args: {
@@ -1444,11 +1913,17 @@ export class ScreeningService {
       sourceFilter: string;
       typeFilter: string;
     },
+<<<<<<< HEAD
   ): ScreeningHit[] {
     // Every query token, against `name_fts`, which holds fold tokens alone: the
     // suffix and phonetic terms live in the blocking index and never widen a strict hit.
     const match = buildFtsMatch(args.normalizedQuery);
     if (!match) return [];
+=======
+  ): BoundedScan<ScreeningHit> {
+    const match = buildFtsMatch(args.normalizedQuery, { prefixTokens: true });
+    if (!match) return { results: [], capped: false };
+>>>>>>> origin/dev
 
     // FTS over the name index; join back to name + designation.
     const namesMatching = handle.prepare<NameJoinRow>(
@@ -1464,10 +1939,10 @@ export class ScreeningService {
     const byDesignation = new Map<string, ScreeningHit>();
     for (const row of namesMatching.all(match)) {
       const isExact = row.normalized === args.normalizedQuery;
-      const hit = this.rowToHit(row, isExact ? 'exact' : 'strong');
+      const hit = this.rowToHit(row, isExact ? "exact" : "strong");
       const existing = byDesignation.get(row.designation_id);
       // Prefer the higher-confidence match type per designation.
-      if (!existing || (isExact && existing.matchType !== 'exact')) {
+      if (!existing || (isExact && existing.matchType !== "exact")) {
         byDesignation.set(row.designation_id, hit);
       }
     }
@@ -1536,6 +2011,7 @@ export class ScreeningService {
       sources: SourceCode[];
       typeFilter: string;
     },
+<<<<<<< HEAD
   ): FuzzyPass<ScreeningHit> {
     const { distinctive, stoplisted } = splitOnStoplist(args.queryTokens);
     const blockingKeys = [
@@ -1611,6 +2087,63 @@ export class ScreeningService {
         },
         [],
         pool.ids,
+=======
+  ): ScreeningHit[] {
+    const queryPhonetic = doubleMetaphone(args.normalizedQuery);
+    const phoneticKeys = [
+      ...new Set(queryPhonetic.split(/\s+/).filter(Boolean)),
+    ];
+
+    // Candidate pool from two blocking strategies, each query SEPARATELY so no
+    // one strategy starves the others under the row cap:
+    //  (a) phonetic-key equality — seeds the pool with transliteration-class
+    //      variants (e.g. Mohammed/Muhammad share DM key MHMT) whose whole-string
+    //      Jaro-Winkler is low; they still face the admission gate below, which
+    //      their high-scoring significant token pairs (with coverage) clear.
+    //  (b) a leading-trigram prefix shared with any query token — pulls the
+    //      JW-near candidates whose phonetic key differs (e.g. Volkov/Volkow).
+    // A single OR'd query with one shared LIMIT let the first clause (e.g. a
+    // common given-name prefix) exhaust the cap before later tokens' rows were
+    // scanned, dropping the true multi-token match from the pool entirely
+    // (e.g. "nikolas maduro moros" never reaching "MADURO MOROS Nicolas"). Each
+    // strategy now gets its own bounded query and the rows are merged, deduped by
+    // rowid — every query token contributes candidates.
+    const select = `SELECT n.rowid AS rowid, n.designation_id, n.name, n.normalized,
+                n.phonetic, n.name_type, d.source, d.source_entry_id, d.entity_type,
+                d.primary_name, d.program, d.designation_date
+         FROM ${NAME_TABLE} n
+         JOIN designation d ON d.id = n.designation_id`;
+    const prefixes = [
+      ...new Set(
+        args.queryTokens.map((t) => t.slice(0, 3)).filter((p) => p.length >= 2),
+      ),
+    ];
+    // Per-strategy budget keeps total work bounded while guaranteeing fair
+    // representation; the final scored set is still capped to `args.cap`.
+    const perStrategyLimit = Math.max(args.cap * 4, 200);
+    const byRowid = new Map<number, NameJoinRow & { rowid: number }>();
+    const collect = (rows: (NameJoinRow & { rowid: number })[]): void => {
+      for (const r of rows) if (!byRowid.has(r.rowid)) byRowid.set(r.rowid, r);
+    };
+
+    if (phoneticKeys.length > 0) {
+      const placeholders = phoneticKeys.map(() => "?").join(", ");
+      collect(
+        handle
+          .prepare<
+            NameJoinRow & { rowid: number }
+          >(`${select} WHERE n.phonetic IN (${placeholders})${args.sourceFilter}${args.typeFilter} LIMIT ?`)
+          .all(...phoneticKeys, perStrategyLimit),
+      );
+    }
+    for (const prefix of prefixes) {
+      collect(
+        handle
+          .prepare<
+            NameJoinRow & { rowid: number }
+          >(`${select} WHERE n.normalized LIKE ?${args.sourceFilter}${args.typeFilter} LIMIT ?`)
+          .all(`%${prefix}%`, perStrategyLimit),
+>>>>>>> origin/dev
       );
       for (const id of supplemented.ids) pooled.add(id);
       poolBounded ||= pool.bounded || supplemented.bounded;
@@ -1671,6 +2204,7 @@ export class ScreeningService {
     });
     const scored: ScreeningHit[] = [];
     for (const row of rows) {
+<<<<<<< HEAD
       let best: ScreeningHit | undefined;
       const names = comparisonForms(row.name).map((normalized) => ({
         normalized,
@@ -1715,6 +2249,34 @@ export class ScreeningService {
             if (!best || compareFuzzyRank(hit, best) < 0) best = hit;
           }
         }
+=======
+      const candidateTokens = tokenize(row.normalized);
+      const tokenScore = bestTokenScore(args.queryTokens, candidateTokens);
+      const wholeScore = jaroWinkler(args.normalizedQuery, row.normalized);
+      // Coverage is computed for every candidate, not just the ones the token arm
+      // gates: it is BOTH an admission input and the surfaced ranking key.
+      const covered = tokenCoverage(
+        args.queryTokens,
+        candidateTokens,
+        args.minScore,
+      );
+
+      if (
+        this.admitFuzzy(
+          args.normalizedQuery,
+          row.normalized,
+          args.queryTokens.length,
+          covered,
+          wholeScore,
+          tokenScore,
+          args.minScore,
+        )
+      ) {
+        const hit = this.rowToHit(row, "approximate");
+        hit.score = Number(Math.max(tokenScore, wholeScore).toFixed(4));
+        hit.queryTokenCoverage = { covered, total: args.queryTokens.length };
+        scored.push(hit);
+>>>>>>> origin/dev
       }
       if (best) scored.push(best);
     }
@@ -1730,12 +2292,22 @@ export class ScreeningService {
         byDesignation.set(hit.designationId, hit);
       }
     }
+<<<<<<< HEAD
     return {
       hits: [...byDesignation.values()].sort(
         (a, b) => compareFuzzyRank(a, b) || compareDesignationIdentity(a, b),
       ),
       poolBounded,
     };
+=======
+    return [...byDesignation.values()]
+      .sort(
+        (a, b) =>
+          compareFuzzyRank(a, b) ||
+          a.designationId.localeCompare(b.designationId),
+      )
+      .slice(0, args.cap);
+>>>>>>> origin/dev
   }
 
   /**
@@ -1881,7 +2453,8 @@ export class ScreeningService {
   ): boolean {
     if (
       wholeScore >= minScore &&
-      lengthRatio(normalizedQuery, candidateNormalized) >= WHOLE_STRING_MIN_LENGTH_RATIO
+      lengthRatio(normalizedQuery, candidateNormalized) >=
+        WHOLE_STRING_MIN_LENGTH_RATIO
     ) {
       return true;
     }
@@ -1889,7 +2462,10 @@ export class ScreeningService {
     return distinctiveCovered >= requiredTokens;
   }
 
-  private mergeHits(strict: ScreeningHit[], fuzzy: ScreeningHit[]): ScreeningHit[] {
+  private mergeHits(
+    strict: ScreeningHit[],
+    fuzzy: ScreeningHit[],
+  ): ScreeningHit[] {
     const seen = new Set(strict.map((h) => h.designationId));
     const out = [...strict];
     for (const hit of fuzzy) {
@@ -1901,7 +2477,10 @@ export class ScreeningService {
     return out;
   }
 
-  private rowToHit(row: NameJoinRow, matchType: ScreeningHit['matchType']): ScreeningHit {
+  private rowToHit(
+    row: NameJoinRow,
+    matchType: ScreeningHit["matchType"],
+  ): ScreeningHit {
     return {
       designationId: row.designation_id,
       source: row.source as SourceCode,
@@ -1909,9 +2488,10 @@ export class ScreeningService {
       entityType: row.entity_type as EntityType,
       primaryName: row.primary_name,
       matchedName: row.name,
-      matchedNameType: row.name_type as NameRecord['nameType'],
+      matchedNameType: row.name_type as NameRecord["nameType"],
       matchType,
       ...(row.program ? { program: row.program } : {}),
+<<<<<<< HEAD
       ...(row.designation_date ? { designationDate: row.designation_date } : {}),
       ...(row.reference_number ? { referenceNumber: row.reference_number } : {}),
       ...(row.un_reference_number ? { unReferenceNumber: row.un_reference_number } : {}),
@@ -1935,15 +2515,123 @@ export class ScreeningService {
       covered: coverage.covered,
       total: coverage.total,
       ...(coverage.phonetic > 0 ? { phonetic: coverage.phonetic } : {}),
+=======
+      ...(row.designation_date
+        ? { designationDate: row.designation_date }
+        : {}),
+    };
+  }
+
+  // ─── Identifier search ───────────────────────────────────────────────────
+
+  /** Search published identifiers such as IMO, tax IDs, passports, and registrations. */
+  async searchIdentifier(
+    opts: SearchIdentifierOptions,
+  ): Promise<SearchIdentifierResult> {
+    const normalizedQuery = fold(opts.query);
+    const normalizedType = opts.identifierType
+      ? fold(opts.identifierType)
+      : undefined;
+    const offset = opts.offset ?? 0;
+    const handle = await this.designationHandle();
+    const sourceFilter = this.sourceFilterClause(opts.sources);
+    const typeFilter =
+      opts.entityType === "any"
+        ? ""
+        : ` AND d.entity_type = '${this.escapeLiteral(opts.entityType)}'`;
+
+    if (!normalizedQuery)
+      return { hits: [], normalizedQuery, totalAvailable: 0 };
+
+    const rows = handle
+      .prepare<{
+        designation_date: string | null;
+        entity_type: string;
+        id: string;
+        payload: string;
+        primary_name: string;
+        program: string | null;
+        source: string;
+        source_entry_id: string;
+      }>(
+        `SELECT d.id, d.source, d.source_entry_id, d.entity_type, d.primary_name,
+                d.program, d.designation_date, d.payload
+         FROM designation d
+         WHERE 1 = 1${sourceFilter}${typeFilter}
+         ORDER BY d.id`,
+      )
+      .all();
+
+    const exactHits: IdentifierSearchHit[] = [];
+    const containsHits: IdentifierSearchHit[] = [];
+    const compactQuery = normalizedQuery.replace(/\s+/g, "");
+    for (const row of rows) {
+      const payload = JSON.parse(row.payload) as DesignationPayload;
+      for (const identifier of payload.identifiers) {
+        const value = fold(identifier.value);
+        const identifierType = fold(identifier.type);
+        const compactValue = value.replace(/\s+/g, "");
+        if (
+          normalizedType &&
+          !identifierType.includes(normalizedType) &&
+          !value.includes(normalizedType)
+        )
+          continue;
+        const exactIdentifierToken =
+          compactValue === compactQuery ||
+          tokenize(value).includes(normalizedQuery);
+        if (!exactIdentifierToken && !value.includes(normalizedQuery)) continue;
+        const hit: IdentifierSearchHit = {
+          designationId: row.id,
+          source: row.source as SourceCode,
+          sourceEntryId: row.source_entry_id,
+          entityType: row.entity_type as EntityType,
+          primaryName: row.primary_name,
+          identifier,
+          matchType: exactIdentifierToken ? "exact" : "contains",
+          ...(row.program ? { program: row.program } : {}),
+          ...(row.designation_date
+            ? { designationDate: row.designation_date }
+            : {}),
+        };
+        (exactIdentifierToken ? exactHits : containsHits).push(hit);
+      }
+    }
+
+    const hits = exactHits.length > 0 ? exactHits : containsHits;
+
+    hits.sort(
+      (a, b) =>
+        identifierMatchRank(b.matchType) - identifierMatchRank(a.matchType) ||
+        a.designationId.localeCompare(b.designationId) ||
+        a.identifier.type.localeCompare(b.identifier.type) ||
+        a.identifier.value.localeCompare(b.identifier.value),
+    );
+    return {
+      hits: hits.slice(offset, offset + opts.limit),
+      normalizedQuery,
+      totalAvailable: hits.length,
+>>>>>>> origin/dev
     };
     return hit;
   }
 
   // ─── Designation detail ────────────────────────────────────────────────────
 
+<<<<<<< HEAD
   /** Full normalized designation by source + exact entry id, or null if absent. */
   async getDesignation(source: SourceCode, entryId: string): Promise<NormalizedDesignation | null> {
     const rows = await this.designationMirror.getByIds([`${source}:${entryId}`]);
+=======
+  /** Full normalized designation by source + entry id, or null if absent. */
+  async getDesignation(
+    source: SourceCode,
+    entryId: string,
+  ): Promise<NormalizedDesignation | null> {
+    const rows = await this.designationMirror.getByIds([
+      `${source}:${entryId}`,
+    ]);
+>>>>>>> origin/dev
     const row = rows[0];
     if (!row) return null;
     return {
@@ -1954,9 +2642,15 @@ export class ScreeningService {
       primaryName: String(row.primary_name),
       ...(row.program ? { program: String(row.program) } : {}),
       ...(row.legal_basis ? { legalBasis: String(row.legal_basis) } : {}),
+<<<<<<< HEAD
       ...(row.designation_date ? { designationDate: String(row.designation_date) } : {}),
       ...(row.reference_number ? { referenceNumber: String(row.reference_number) } : {}),
       ...(row.un_reference_number ? { unReferenceNumber: String(row.un_reference_number) } : {}),
+=======
+      ...(row.designation_date
+        ? { designationDate: String(row.designation_date) }
+        : {}),
+>>>>>>> origin/dev
       payload: JSON.parse(String(row.payload)) as DesignationPayload,
     };
   }
@@ -2348,6 +3042,7 @@ export class ScreeningService {
     const offset = opts.offset ?? 0;
     const indexed = await this.leiNamesIndexed();
 
+<<<<<<< HEAD
     const statusClause =
       opts.status === 'any'
         ? ''
@@ -2361,6 +3056,17 @@ export class ScreeningService {
       ? ` AND ${this.jurisdictionClause(opts.jurisdiction)}`
       : '';
     const legacyScope = { filterClause: jurisdictionClause + statusClause };
+=======
+    const filters: string[] = [];
+    if (opts.jurisdiction)
+      filters.push(
+        `e.jurisdiction = '${this.escapeLiteral(opts.jurisdiction)}'`,
+      );
+    if (opts.status === "issued") filters.push(`UPPER(e.status) = 'ISSUED'`);
+    else if (opts.status === "lapsed")
+      filters.push(`UPPER(e.status) != 'ISSUED'`);
+    const filterClause = filters.length ? ` AND ${filters.join(" AND ")}` : "";
+>>>>>>> origin/dev
 
     const scanStrict = (statusFilter: string) =>
       indexed
@@ -2376,12 +3082,29 @@ export class ScreeningService {
           });
     const strictScan = scanStrict(statusClause);
     const strict = strictScan.results;
+<<<<<<< HEAD
     const excludedStrict =
       statusClause && strict.length === 0 && queryTokens.length > 0
         ? summarizeExcludedStrict(scanStrict(''))
         : undefined;
     const wantFuzzy = queryTokens.length > 0 && (opts.matchMode === 'fuzzy' || strict.length === 0);
     const scoring = {
+=======
+    const wantFuzzy = opts.matchMode === "fuzzy" || strict.length === 0;
+    if (!wantFuzzy || queryTokens.length === 0) {
+      return {
+        matches: strict.slice(offset, offset + opts.limit),
+        modeUsed: "strict",
+        normalizedQuery,
+        fuzzyFallbackTriggered: false,
+        totalAvailable: strict.length,
+        totalAvailableBasis: strictScan.capped ? "lower_bound" : "exact",
+      };
+    }
+
+    const minScore = opts.minScore ?? this.config.fuzzyMinScore;
+    const fuzzy = this.runLeiFuzzy(handle, {
+>>>>>>> origin/dev
       normalizedQuery,
       queryTokens,
       minScore: opts.minScore ?? this.config.fuzzyMinScore,
@@ -2396,8 +3119,13 @@ export class ScreeningService {
     // candidate set: it is counted and paged as one, so every candidate it holds
     // is reachable by offset.
     const seen = new Set(strict.map((m) => m.lei));
+<<<<<<< HEAD
     const ranked = fuzzy ? [...strict, ...fuzzy.hits.filter((m) => !seen.has(m.lei))] : strict;
     ctx.log.debug('LEI resolution complete', {
+=======
+    const merged = [...strict, ...fuzzy.filter((m) => !seen.has(m.lei))];
+    ctx.log.debug("LEI resolution complete", {
+>>>>>>> origin/dev
       normalizedQuery,
       alternateNamesIndexed: indexed,
       strictCount: strict.length,
@@ -2405,6 +3133,7 @@ export class ScreeningService {
       ...(fuzzy ? { fuzzyCount: fuzzy.hits.length, poolBounded: fuzzy.poolBounded } : {}),
     });
     return {
+<<<<<<< HEAD
       alternateNamesIndexed: indexed,
       ...(excludedStrict ? { excludedStrict } : {}),
       matches: ranked.slice(offset, offset + opts.limit),
@@ -2417,6 +3146,17 @@ export class ScreeningService {
       // A fuzzy pass scores only the candidates blocking pooled, and a strict scan
       // that hit its bound never read the names past it: either count is a floor.
       totalAvailableBasis: fuzzy || strictScan.capped ? 'lower_bound' : 'exact',
+=======
+      matches: merged.slice(offset, offset + opts.limit),
+      modeUsed: "fuzzy",
+      normalizedQuery,
+      fuzzyFallbackTriggered:
+        opts.matchMode === "strict" && strict.length === 0,
+      totalAvailable: merged.length,
+      // Same bound as the screening path: the fuzzy candidate pool is blocked and
+      // capped before the merge, so its count is a floor, never a corpus total.
+      totalAvailableBasis: "lower_bound",
+>>>>>>> origin/dev
     };
   }
 
@@ -2621,14 +3361,27 @@ export class ScreeningService {
       .all(match);
     return {
       results: rows
+<<<<<<< HEAD
         .map((row) =>
           leiMatch(row, row.normalized_name === args.normalizedQuery ? 'exact' : 'strong', {
             name: row.legal_name,
             name_type: LEGAL_NAME_TYPE,
           }),
         )
+=======
+        .map((row) => {
+          const isExact = row.normalized_name === args.normalizedQuery;
+          return this.leiRowToMatch(
+            row,
+            isExact ? "exact" : "strong",
+            row.legal_name,
+          );
+        })
+>>>>>>> origin/dev
         .sort(
-          (a, b) => matchRank(b.matchType) - matchRank(a.matchType) || a.lei.localeCompare(b.lei),
+          (a, b) =>
+            matchRank(b.matchType) - matchRank(a.matchType) ||
+            a.lei.localeCompare(b.lei),
         ),
       capped: rows.length >= LEI_STRICT_SCAN_BOUND,
     };
@@ -2646,8 +3399,29 @@ export class ScreeningService {
    */
   private runLegacyLeiFuzzy(
     handle: SqliteHandle,
+<<<<<<< HEAD
     args: LeiFuzzyArgs & { filterClause: string },
   ): FuzzyPass<LeiMatch> {
+=======
+    args: {
+      normalizedQuery: string;
+      queryTokens: string[];
+      filterClause: string;
+      minScore: number;
+      cap: number;
+    },
+  ): LeiMatch[] {
+    // Block on EVERY query token's leading 3 chars, one bounded query each, then
+    // merge deduped by LEI. Blocking on only the first token starved the pool
+    // when the first token wasn't the entity's leading word (order swaps) or was
+    // a common word that exhausted the cap before the distinctive token's rows.
+    const prefixes = [
+      ...new Set(
+        args.queryTokens.map((t) => t.slice(0, 3)).filter((p) => p.length >= 2),
+      ),
+    ];
+    const perStrategyLimit = Math.max(args.cap * 4, 200);
+>>>>>>> origin/dev
     const byLei = new Map<string, LeiCandidateRow>();
     const prefixes = blockingPrefixes(splitOnStoplist(args.queryTokens).distinctive);
     let bounded = prefixes.length > LEGACY_LEI_FUZZY_PREFIX_SCANS;
@@ -2663,6 +3437,78 @@ export class ScreeningService {
       if (part.length >= LEGACY_LEI_FUZZY_ROWS_PER_PREFIX) bounded = true;
       for (const r of part) if (!byLei.has(r.lei)) byLei.set(r.lei, r);
     }
+<<<<<<< HEAD
+=======
+    const rows = [...byLei.values()];
+
+    const scored: LeiMatch[] = [];
+    for (const row of rows) {
+      const names = [
+        row.legal_name,
+        ...(JSON.parse(row.other_names || "[]") as string[]),
+      ];
+      // Same admission gate as runFuzzy, applied per candidate name: a name is
+      // eligible only when it explains enough of the query (the whole string clears
+      // the floor, or at least half the query tokens do), so one strong token pair
+      // can't carry an unrelated multi-token query on a short legal/trading name.
+      // The surfaced score stays the raw Jaro-Winkler max of the best ELIGIBLE name;
+      // coverage is that same name's, so matchedName/score/coverage stay consistent.
+      let best = 0;
+      let bestName = row.legal_name;
+      let bestCovered = 0;
+      let admitted = false;
+      for (const name of names) {
+        const folded = fold(name);
+        const candidateTokens = tokenize(folded);
+        const wholeScore = jaroWinkler(args.normalizedQuery, folded);
+        const tokenScore = bestTokenScore(args.queryTokens, candidateTokens);
+        const covered = tokenCoverage(
+          args.queryTokens,
+          candidateTokens,
+          args.minScore,
+        );
+        if (
+          !this.admitFuzzy(
+            args.normalizedQuery,
+            folded,
+            args.queryTokens.length,
+            covered,
+            wholeScore,
+            tokenScore,
+            args.minScore,
+          )
+        ) {
+          continue;
+        }
+        const s = Math.max(wholeScore, tokenScore);
+        if (!admitted || s > best || (s === best && covered > bestCovered)) {
+          best = s;
+          bestName = name;
+          bestCovered = covered;
+        }
+        admitted = true;
+      }
+      if (admitted) {
+        const m = this.leiRowToMatch(row, "approximate", bestName);
+        m.score = Number(best.toFixed(4));
+        m.queryTokenCoverage = {
+          covered: bestCovered,
+          total: args.queryTokens.length,
+        };
+        scored.push(m);
+      }
+    }
+    return scored
+      .sort((a, b) => compareFuzzyRank(a, b) || a.lei.localeCompare(b.lei))
+      .slice(0, args.cap);
+  }
+
+  private leiRowToMatch(
+    row: LeiCandidateRow,
+    matchType: LeiMatch["matchType"],
+    matchedName: string,
+  ): LeiMatch {
+>>>>>>> origin/dev
     return {
       hits: this.rankFuzzy(
         [...byLei.values()].map((row) => [
@@ -2742,7 +3588,7 @@ export class ScreeningService {
   /** Direct relationship edges for an LEI in the requested direction(s). */
   async getRelationships(
     lei: string,
-    direction: 'parents' | 'children' | 'both',
+    direction: "parents" | "children" | "both",
   ): Promise<NormalizedLeiRelationship[]> {
     const handle = await this.leiHandle();
     const out: NormalizedLeiRelationship[] = [];
@@ -2750,22 +3596,30 @@ export class ScreeningService {
       childLei: r.child_lei,
       parentLei: r.parent_lei,
       relationshipType: r.relationship_type,
-      ...(r.relationship_status ? { relationshipStatus: r.relationship_status } : {}),
-      ...(r.relationship_period ? { relationshipPeriod: r.relationship_period } : {}),
+      ...(r.relationship_status
+        ? { relationshipStatus: r.relationship_status }
+        : {}),
+      ...(r.relationship_period
+        ? { relationshipPeriod: r.relationship_period }
+        : {}),
     });
 
-    if (direction === 'parents' || direction === 'both') {
+    if (direction === "parents" || direction === "both") {
       out.push(
         ...handle
-          .prepare<RelRow>(`SELECT * FROM ${LEI_RELATIONSHIP_TABLE} WHERE child_lei = ?`)
+          .prepare<RelRow>(
+            `SELECT * FROM ${LEI_RELATIONSHIP_TABLE} WHERE child_lei = ?`,
+          )
           .all(lei)
           .map(mapRel),
       );
     }
-    if (direction === 'children' || direction === 'both') {
+    if (direction === "children" || direction === "both") {
       out.push(
         ...handle
-          .prepare<RelRow>(`SELECT * FROM ${LEI_RELATIONSHIP_TABLE} WHERE parent_lei = ?`)
+          .prepare<RelRow>(
+            `SELECT * FROM ${LEI_RELATIONSHIP_TABLE} WHERE parent_lei = ?`,
+          )
           .all(lei)
           .map(mapRel),
       );
@@ -2927,7 +3781,10 @@ export class ScreeningService {
 
   /** Close both mirrors (lifecycle scripts / shutdown). */
   async close(): Promise<void> {
-    await Promise.allSettled([this.designationMirror.close(), this.leiMirror.close()]);
+    await Promise.allSettled([
+      this.designationMirror.close(),
+      this.leiMirror.close(),
+    ]);
   }
 }
 
@@ -3525,10 +4382,18 @@ function identifierIndexUnbuilt(handle: SqliteHandle): boolean {
 }
 
 /** Rank for sorting match types (exact > strong > approximate). */
-function matchRank(type: ScreeningHit['matchType']): number {
-  return type === 'exact' ? 3 : type === 'strong' ? 2 : 1;
+function matchRank(type: ScreeningHit["matchType"]): number {
+  return type === "exact" ? 3 : type === "strong" ? 2 : 1;
 }
 
+<<<<<<< HEAD
+=======
+/** Rank for sorting identifier match types (exact > contains). */
+function identifierMatchRank(type: IdentifierSearchHit["matchType"]): number {
+  return type === "exact" ? 2 : 1;
+}
+
+>>>>>>> origin/dev
 /**
  * Rank two admitted fuzzy candidates: raw score descending, then query-token
  * coverage descending, then fewer words covered by sound alone — of two equal
@@ -3742,8 +4607,11 @@ function selectedSources(sources: readonly SourceCode[]): SourceCode[] {
  * `./data/sanctions.gleif.db`). Keeps the two mirrors' sync-state independent.
  */
 function gleifPath(sanctionsPath: string): string {
-  const dot = sanctionsPath.lastIndexOf('.');
-  const slash = Math.max(sanctionsPath.lastIndexOf('/'), sanctionsPath.lastIndexOf('\\'));
+  const dot = sanctionsPath.lastIndexOf(".");
+  const slash = Math.max(
+    sanctionsPath.lastIndexOf("/"),
+    sanctionsPath.lastIndexOf("\\"),
+  );
   return dot > slash
     ? `${sanctionsPath.slice(0, dot)}.gleif${sanctionsPath.slice(dot)}`
     : `${sanctionsPath}.gleif`;
@@ -3779,14 +4647,19 @@ async function* emptySync(): AsyncGenerator<SyncPage> {
 let _service: ScreeningService | undefined;
 
 /** Initialize the screening service. Call from `createApp()` `setup()`. */
-export function initScreeningService(_config?: AppConfig, _storage?: StorageService): void {
+export function initScreeningService(
+  _config?: AppConfig,
+  _storage?: StorageService,
+): void {
   _service = new ScreeningService(getServerConfig());
 }
 
 /** Access the screening service; throws if not initialized. */
 export function getScreeningService(): ScreeningService {
   if (!_service) {
-    throw new Error('ScreeningService not initialized — call initScreeningService() in setup()');
+    throw new Error(
+      "ScreeningService not initialized — call initScreeningService() in setup()",
+    );
   }
   return _service;
 }

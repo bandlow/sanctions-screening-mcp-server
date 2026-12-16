@@ -5,6 +5,7 @@
  * @module tests/tools/screening-tools.test
  */
 
+<<<<<<< HEAD
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { type ErrorContract, JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
@@ -17,6 +18,18 @@ import { resolveEntityTool } from '@/mcp-server/tools/definitions/resolve-entity
 import { screenIdentifierTool } from '@/mcp-server/tools/definitions/screen-identifier.tool.js';
 import { screenNameTool } from '@/mcp-server/tools/definitions/screen-name.tool.js';
 import { traceOwnershipTool } from '@/mcp-server/tools/definitions/trace-ownership.tool.js';
+=======
+import type { ErrorContract } from "@cyanheads/mcp-ts-core/errors";
+import { createMockContext } from "@cyanheads/mcp-ts-core/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { getDesignationTool } from "@/mcp-server/tools/definitions/get-designation.tool.js";
+import { getEntityTool } from "@/mcp-server/tools/definitions/get-entity.tool.js";
+import { listSourcesTool } from "@/mcp-server/tools/definitions/list-sources.tool.js";
+import { resolveEntityTool } from "@/mcp-server/tools/definitions/resolve-entity.tool.js";
+import { screenNameTool } from "@/mcp-server/tools/definitions/screen-name.tool.js";
+import { searchIdentifierTool } from "@/mcp-server/tools/definitions/search-identifier.tool.js";
+import { traceOwnershipTool } from "@/mcp-server/tools/definitions/trace-ownership.tool.js";
+>>>>>>> origin/dev
 import {
   parseEu,
   parseOfac,
@@ -30,17 +43,23 @@ import {
   emptyGlobalService,
   type SeededService,
   seededGlobalService,
+<<<<<<< HEAD
 } from '../services/_helpers.js';
 import { readBlocks, readText } from './_markdown-readback.js';
+=======
+} from "../services/_helpers.js";
+>>>>>>> origin/dev
 
 /**
  * A mock context whose typed `ctx.fail` is wired against a tool's error
  * contract. `const E` keeps the reason union intact, so the returned context
  * satisfies the `HandlerContext<Reason>` the handler declares.
  */
-const ctxFor = <const E extends readonly ErrorContract[] | undefined>(errors: E) =>
-  createMockContext({ errors });
+const ctxFor = <const E extends readonly ErrorContract[] | undefined>(
+  errors: E,
+) => createMockContext({ errors });
 
+<<<<<<< HEAD
 /**
  * Assert a name tool rejects `name` with `reason` on the wire. Driven through
  * `runToolContract`, where the framework fills the declared recovery hint as
@@ -63,6 +82,9 @@ async function expectNameRejected(
 }
 
 describe('screening tools (seeded)', () => {
+=======
+describe("screening tools (seeded)", () => {
+>>>>>>> origin/dev
   let seeded: SeededService;
   beforeEach(async () => {
     seeded = await seededGlobalService();
@@ -71,34 +93,79 @@ describe('screening tools (seeded)', () => {
     await seeded.cleanup();
   });
 
-  it('screen_name returns scored hits and the decision-support caveat', async () => {
-    const input = screenNameTool.input.parse({ name: 'Ivan Testovich Volkov' });
-    const result = await screenNameTool.handler(input, ctxFor(screenNameTool.errors));
+  it("screen_name returns scored hits and the decision-support caveat", async () => {
+    const input = screenNameTool.input.parse({ name: "Ivan Testovich Volkov" });
+    const result = await screenNameTool.handler(
+      input,
+      ctxFor(screenNameTool.errors),
+    );
     expect(result.hits.length).toBeGreaterThan(0);
-    expect(result.caveat).toMatch(/screening aid|not a compliance determination/i);
+    expect(result.caveat).toMatch(
+      /screening aid|not a compliance determination/i,
+    );
 
     const text = renderFormat(screenNameTool, result);
-    expect(text).toContain('Ivan Testovich Volkov');
+    expect(text).toContain("Ivan Testovich Volkov");
     expect(text).toMatch(/not a compliance determination/i);
   });
 
-  it('screen_name surfaces the raw JW score for approximate hits in format()', async () => {
-    const input = screenNameTool.input.parse({ name: 'Ivan Volkow', matchMode: 'fuzzy' });
-    const result = await screenNameTool.handler(input, ctxFor(screenNameTool.errors));
-    const approx = result.hits.find((h) => h.matchType === 'approximate');
+  it("screen_name surfaces the raw JW score for approximate hits in format()", async () => {
+    const input = screenNameTool.input.parse({
+      name: "Ivan Volkow",
+      matchMode: "fuzzy",
+    });
+    const result = await screenNameTool.handler(
+      input,
+      ctxFor(screenNameTool.errors),
+    );
+    const approx = result.hits.find((h) => h.matchType === "approximate");
     expect(approx?.score).toBeDefined();
     const text = renderFormat(screenNameTool, result);
     expect(text).toMatch(/score/i);
   });
 
-  it('get_designation returns the full record with the caveat', async () => {
-    const input = getDesignationTool.input.parse({ source: 'ofac_sdn', entryId: 'FX-1001' });
-    const result = await getDesignationTool.handler(input, ctxFor(getDesignationTool.errors));
-    expect(result.primaryName).toBe('Ivan Testovich Volkov');
+  it("screen_name applies request-body address filters to matching", async () => {
+    const input = screenNameTool.input.parse({
+      name: "FTC LLC",
+      address: {
+        street: "Commerce Way",
+        houseNumber: "99",
+        postalCode: "54321",
+        country: "Testland",
+      },
+    });
+    const result = await screenNameTool.handler(
+      input,
+      ctxFor(screenNameTool.errors),
+    );
+    expect(
+      result.hits.find((h) => h.sourceEntryId === "FX-2002"),
+    ).toBeDefined();
+  });
+
+  it("screen_name input accepts entityType unknown", () => {
+    const parsed = screenNameTool.input.parse({
+      name: "anyone",
+      entityType: "unknown",
+    });
+    expect(parsed.entityType).toBe("unknown");
+  });
+
+  it("get_designation returns the full record with the caveat", async () => {
+    const input = getDesignationTool.input.parse({
+      source: "ofac_sdn",
+      entryId: "FX-1001",
+    });
+    const result = await getDesignationTool.handler(
+      input,
+      ctxFor(getDesignationTool.errors),
+    );
+    expect(result.primaryName).toBe("Ivan Testovich Volkov");
     expect(result.aliases.length).toBeGreaterThan(0);
     expect(result.caveat).toBeTruthy();
   });
 
+<<<<<<< HEAD
   it('get_designation preserves input resolution across trimmed, case-folded, reference, and UN zero-padded entry IDs', async () => {
     for (const [source, entryId, expectedId] of [
       ['ofac_sdn', ' fx-1001 ', 'FX-1001'],
@@ -130,29 +197,75 @@ describe('screening tools (seeded)', () => {
 
   it('get_designation throws the typed not-found error for an unknown entry', async () => {
     const input = getDesignationTool.input.parse({ source: 'ofac_sdn', entryId: 'MISSING' });
+=======
+  it("get_designation throws the typed not-found error for an unknown entry", async () => {
+    const input = getDesignationTool.input.parse({
+      source: "ofac_sdn",
+      entryId: "MISSING",
+    });
+>>>>>>> origin/dev
     await expect(
       getDesignationTool.handler(input, ctxFor(getDesignationTool.errors)),
-    ).rejects.toMatchObject({ data: { reason: 'designation_not_found' } });
+    ).rejects.toMatchObject({ data: { reason: "designation_not_found" } });
   });
 
+<<<<<<< HEAD
   it('list_sources reports counts, readiness, and licenses', async () => {
+=======
+  it("search_identifier finds published identifiers by exact value or contained number", async () => {
+    const imo = await searchIdentifierTool.handler(
+      searchIdentifierTool.input.parse({
+        identifier: "1234567",
+        identifierType: "IMO",
+      }),
+      ctxFor(searchIdentifierTool.errors),
+    );
+    expect(imo.hits[0]).toMatchObject({
+      source: "uk",
+      sourceEntryId: "FX-4004",
+      primaryName: "MV Phantom Voyager",
+      identifier: { type: "IMO", value: "1234567" },
+      matchType: "exact",
+    });
+
+    const passport = await searchIdentifierTool.handler(
+      searchIdentifierTool.input.parse({ identifier: "X1234567" }),
+      ctxFor(searchIdentifierTool.errors),
+    );
+    expect(passport.hits[0]).toMatchObject({
+      source: "ofac_sdn",
+      sourceEntryId: "FX-1001",
+      identifier: { type: "Passport", value: "X1234567", country: "Testland" },
+    });
+  });
+
+  it("list_sources reports counts, readiness, and licenses", async () => {
+>>>>>>> origin/dev
     const result = await listSourcesTool.handler(
       listSourcesTool.input.parse({}),
       createMockContext(),
     );
     expect(result.sanctionsReady).toBe(true);
     expect(result.leiReady).toBe(true);
-    const uk = result.sources.find((s) => s.code === 'uk');
+    const uk = result.sources.find((s) => s.code === "uk");
     expect(uk?.license).toMatch(/Open Government Licence/i);
-    expect(result.sources.find((s) => s.code === 'gleif')?.license).toMatch(/CC0/i);
+    expect(result.sources.find((s) => s.code === "gleif")?.license).toMatch(
+      /CC0/i,
+    );
   });
 
-  it('resolve_entity returns ranked LEI candidates', async () => {
-    const input = resolveEntityTool.input.parse({ name: 'Fictional Trading Company LLC' });
-    const result = await resolveEntityTool.handler(input, ctxFor(resolveEntityTool.errors));
-    expect(result.matches[0]?.lei).toBe('5493001KJTIIGC8Y1R12');
+  it("resolve_entity returns ranked LEI candidates", async () => {
+    const input = resolveEntityTool.input.parse({
+      name: "Fictional Trading Company LLC",
+    });
+    const result = await resolveEntityTool.handler(
+      input,
+      ctxFor(resolveEntityTool.errors),
+    );
+    expect(result.matches[0]?.lei).toBe("5493001KJTIIGC8Y1R12");
   });
 
+<<<<<<< HEAD
   it('get_entity returns the record fields of the stored entity', async () => {
     const result = await getEntityTool.handler(
       getEntityTool.input.parse({ lei: '529900T8BM49AURSDO55' }),
@@ -171,18 +284,30 @@ describe('screening tools (seeded)', () => {
     const input = getEntityTool.input.parse({ lei: '5493001KJTIIGC8Y1R12' });
     const result = await getEntityTool.handler(input, ctxFor(getEntityTool.errors));
     expect(result.legalName).toBe('Fictional Trading Company LLC');
+=======
+  it("get_entity returns the GLEIF record plus a sanctions cross-reference", async () => {
+    const input = getEntityTool.input.parse({ lei: "5493001KJTIIGC8Y1R12" });
+    const result = await getEntityTool.handler(
+      input,
+      ctxFor(getEntityTool.errors),
+    );
+    expect(result.legalName).toBe("Fictional Trading Company LLC");
+>>>>>>> origin/dev
     // Its legal name matches the OFAC consolidated fixture designation.
     expect(result.sanctionsHits.length).toBeGreaterThan(0);
     expect(result.caveat).toBeTruthy();
   });
 
-  it('trace_ownership walks the graph and screens nodes when asked', async () => {
+  it("trace_ownership walks the graph and screens nodes when asked", async () => {
     const input = traceOwnershipTool.input.parse({
-      lei: '5493001KJTIIGC8Y1R12',
-      direction: 'both',
+      lei: "5493001KJTIIGC8Y1R12",
+      direction: "both",
       screenNodes: true,
     });
-    const result = await traceOwnershipTool.handler(input, ctxFor(traceOwnershipTool.errors));
+    const result = await traceOwnershipTool.handler(
+      input,
+      ctxFor(traceOwnershipTool.errors),
+    );
     expect(result.nodes.length).toBeGreaterThanOrEqual(2); // root + parent
     expect(result.edges.length).toBeGreaterThanOrEqual(1);
     expect(result.screenedNodeCount).toBe(result.nodes.length);
@@ -190,12 +315,19 @@ describe('screening tools (seeded)', () => {
     expect(result.flaggedNodeCount).toBeGreaterThan(0);
   });
 
+<<<<<<< HEAD
   it('trace_ownership throws not-found for an unknown root LEI', async () => {
     // Check digits valid, so the miss reads as not found rather than a typo (#62).
     const input = traceOwnershipTool.input.parse({ lei: '529900UNKNOWNLEI0009' });
+=======
+  it("trace_ownership throws not-found for an unknown root LEI", async () => {
+    const input = traceOwnershipTool.input.parse({
+      lei: "00000000000000000000",
+    });
+>>>>>>> origin/dev
     await expect(
       traceOwnershipTool.handler(input, ctxFor(traceOwnershipTool.errors)),
-    ).rejects.toMatchObject({ data: { reason: 'lei_not_found' } });
+    ).rejects.toMatchObject({ data: { reason: "lei_not_found" } });
   });
 
   it('trace_ownership returns cursor failure reasons and actionable restart recovery on both surfaces', async () => {
@@ -356,7 +488,7 @@ describe('GLEIF entity status and successor entities (issue #94)', () => {
   });
 });
 
-describe('query-token coverage on both client surfaces (issue #15)', () => {
+describe("query-token coverage on both client surfaces (issue #15)", () => {
   let seeded: SeededService;
   beforeEach(async () => {
     seeded = await seededGlobalService();
@@ -365,46 +497,63 @@ describe('query-token coverage on both client surfaces (issue #15)', () => {
     await seeded.cleanup();
   });
 
-  it('screen_name carries coverage in structuredContent and renders it in format()', async () => {
-    const input = screenNameTool.input.parse({ name: 'Ivan Volkow', matchMode: 'fuzzy' });
-    const result = await screenNameTool.handler(input, ctxFor(screenNameTool.errors));
-    const approx = result.hits.find((h) => h.matchType === 'approximate');
+  it("screen_name carries coverage in structuredContent and renders it in format()", async () => {
+    const input = screenNameTool.input.parse({
+      name: "Ivan Volkow",
+      matchMode: "fuzzy",
+    });
+    const result = await screenNameTool.handler(
+      input,
+      ctxFor(screenNameTool.errors),
+    );
+    const approx = result.hits.find((h) => h.matchType === "approximate");
     expect(approx?.queryTokenCoverage).toEqual({ covered: 2, total: 2 });
-    expect(renderFormat(screenNameTool, result)).toContain('covers 2/2 query tokens');
+    expect(renderFormat(screenNameTool, result)).toContain(
+      "covers 2/2 query tokens",
+    );
   });
 
-  it('screen_name omits coverage for an exact hit on both surfaces', async () => {
-    const input = screenNameTool.input.parse({ name: 'Ivan Testovich Volkov' });
-    const result = await screenNameTool.handler(input, ctxFor(screenNameTool.errors));
-    expect(result.hits.every((h) => h.queryTokenCoverage === undefined)).toBe(true);
-    expect(renderFormat(screenNameTool, result)).not.toContain('query tokens');
+  it("screen_name omits coverage for an exact hit on both surfaces", async () => {
+    const input = screenNameTool.input.parse({ name: "Ivan Testovich Volkov" });
+    const result = await screenNameTool.handler(
+      input,
+      ctxFor(screenNameTool.errors),
+    );
+    expect(result.hits.every((h) => h.queryTokenCoverage === undefined)).toBe(
+      true,
+    );
+    expect(renderFormat(screenNameTool, result)).not.toContain("query tokens");
   });
 
-  it('screen_name renders no coverage for an empty result or a page past the end', async () => {
+  it("screen_name renders no coverage for an empty result or a page past the end", async () => {
     const empty = await screenNameTool.handler(
-      screenNameTool.input.parse({ name: 'Zzqxwv Qqpzm Unlisted' }),
+      screenNameTool.input.parse({ name: "Zzqxwv Qqpzm Unlisted" }),
       ctxFor(screenNameTool.errors),
     );
     expect(empty.hits).toHaveLength(0);
-    expect(renderFormat(screenNameTool, empty)).not.toContain('query tokens');
+    expect(renderFormat(screenNameTool, empty)).not.toContain("query tokens");
 
     const pastEnd = await screenNameTool.handler(
-      screenNameTool.input.parse({ name: 'Ivan Volkow', matchMode: 'fuzzy', offset: 99 }),
+      screenNameTool.input.parse({
+        name: "Ivan Volkow",
+        matchMode: "fuzzy",
+        offset: 99,
+      }),
       ctxFor(screenNameTool.errors),
     );
     expect(pastEnd.hits).toHaveLength(0);
-    expect(renderFormat(screenNameTool, pastEnd)).not.toContain('query tokens');
+    expect(renderFormat(screenNameTool, pastEnd)).not.toContain("query tokens");
   });
 
-  it('screen_name keeps coverage on every hit of a capped page', async () => {
+  it("screen_name keeps coverage on every hit of a capped page", async () => {
     // Three designations tie at score 1.0 on the exact token "marenko" and each
     // cover 2 of 3 query tokens, so the page cap binds with the tie still live.
     await seeded.service.ingestDesignations(
-      ['Sorel', 'Torres', 'Vasquez'].map((surname) => ({
+      ["Sorel", "Torres", "Vasquez"].map((surname) => ({
         id: `un:CAP-${surname}`,
-        source: 'un' as const,
+        source: "un" as const,
         sourceEntryId: `CAP-${surname}`,
-        entityType: 'person' as const,
+        entityType: "person" as const,
         primaryName: `Ludvik Marenko ${surname}`,
         payload: {
           aliases: [],
@@ -417,31 +566,43 @@ describe('query-token coverage on both client surfaces (issue #15)', () => {
     );
 
     const input = screenNameTool.input.parse({
-      name: 'Ludvig Marenko Qqzz',
-      matchMode: 'fuzzy',
+      name: "Ludvig Marenko Qqzz",
+      matchMode: "fuzzy",
       limit: 2,
     });
-    const result = await screenNameTool.handler(input, ctxFor(screenNameTool.errors));
+    const result = await screenNameTool.handler(
+      input,
+      ctxFor(screenNameTool.errors),
+    );
     expect(result.hits).toHaveLength(2);
     for (const hit of result.hits) {
       expect(hit.queryTokenCoverage).toEqual({ covered: 2, total: 3 });
     }
-    expect(renderFormat(screenNameTool, result)).toContain('covers 2/3 query tokens');
+    expect(renderFormat(screenNameTool, result)).toContain(
+      "covers 2/3 query tokens",
+    );
   });
 
-  it('rejects an out-of-range minScore before the handler ever runs', () => {
-    expect(() => screenNameTool.input.parse({ name: 'Ivan Volkow', minScore: 2 })).toThrow();
-    expect(() => resolveEntityTool.input.parse({ name: 'Fictional', minScore: -1 })).toThrow();
+  it("rejects an out-of-range minScore before the handler ever runs", () => {
+    expect(() =>
+      screenNameTool.input.parse({ name: "Ivan Volkow", minScore: 2 }),
+    ).toThrow();
+    expect(() =>
+      resolveEntityTool.input.parse({ name: "Fictional", minScore: -1 }),
+    ).toThrow();
   });
 
-  it('resolve_entity carries coverage in structuredContent and renders it in format()', async () => {
+  it("resolve_entity carries coverage in structuredContent and renders it in format()", async () => {
     const input = resolveEntityTool.input.parse({
-      name: 'Fictionel Trading Compny',
-      matchMode: 'fuzzy',
-      status: 'any',
+      name: "Fictionel Trading Compny",
+      matchMode: "fuzzy",
+      status: "any",
     });
-    const result = await resolveEntityTool.handler(input, ctxFor(resolveEntityTool.errors));
-    const approx = result.matches.find((m) => m.matchType === 'approximate');
+    const result = await resolveEntityTool.handler(
+      input,
+      ctxFor(resolveEntityTool.errors),
+    );
+    const approx = result.matches.find((m) => m.matchType === "approximate");
     expect(approx?.queryTokenCoverage?.total).toBe(3);
     expect(approx!.queryTokenCoverage!.covered).toBeGreaterThan(0);
     expect(approx!.queryTokenCoverage!.covered).toBeLessThanOrEqual(3);
@@ -450,6 +611,7 @@ describe('query-token coverage on both client surfaces (issue #15)', () => {
     );
   });
 
+<<<<<<< HEAD
   it('resolve_entity reports the matched name’s type on both surfaces (#24)', async () => {
     const input = resolveEntityTool.input.parse({ name: 'Fictional Trading Co' });
     const result = await resolveEntityTool.handler(input, ctxFor(resolveEntityTool.errors));
@@ -596,11 +758,25 @@ describe('query-token coverage on both client surfaces (issue #15)', () => {
     const input = resolveEntityTool.input.parse({ name: 'Fictional Trading Company LLC' });
     const result = await resolveEntityTool.handler(input, ctxFor(resolveEntityTool.errors));
     expect(result.matches[0]?.matchType).toBe('exact');
+=======
+  it("resolve_entity omits coverage for an exact match on both surfaces", async () => {
+    const input = resolveEntityTool.input.parse({
+      name: "Fictional Trading Company LLC",
+    });
+    const result = await resolveEntityTool.handler(
+      input,
+      ctxFor(resolveEntityTool.errors),
+    );
+    expect(result.matches[0]?.matchType).toBe("exact");
+>>>>>>> origin/dev
     expect(result.matches[0]?.queryTokenCoverage).toBeUndefined();
-    expect(renderFormat(resolveEntityTool, result)).not.toContain('query tokens');
+    expect(renderFormat(resolveEntityTool, result)).not.toContain(
+      "query tokens",
+    );
   });
 });
 
+<<<<<<< HEAD
 describe('names with no searchable token (issue #20)', () => {
   let seeded: SeededService;
   beforeEach(async () => {
@@ -1614,6 +1790,9 @@ describe('UN reference numbers on both surfaces (issue #89)', () => {
 });
 
 describe('screening tools (not ready)', () => {
+=======
+describe("screening tools (not ready)", () => {
+>>>>>>> origin/dev
   let empty: SeededService;
   beforeEach(async () => {
     empty = await emptyGlobalService();
@@ -1622,21 +1801,22 @@ describe('screening tools (not ready)', () => {
     await empty.cleanup();
   });
 
-  it('screen_name throws the mirror-not-ready contract before any sync', async () => {
-    const input = screenNameTool.input.parse({ name: 'anyone' });
+  it("screen_name throws the mirror-not-ready contract before any sync", async () => {
+    const input = screenNameTool.input.parse({ name: "anyone" });
     await expect(
       screenNameTool.handler(input, ctxFor(screenNameTool.errors)),
-    ).rejects.toMatchObject({ data: { reason: 'mirror_not_ready' } });
+    ).rejects.toMatchObject({ data: { reason: "mirror_not_ready" } });
   });
 
-  it('resolve_entity throws the mirror-not-ready contract before any sync', async () => {
-    const input = resolveEntityTool.input.parse({ name: 'anyone' });
+  it("resolve_entity throws the mirror-not-ready contract before any sync", async () => {
+    const input = resolveEntityTool.input.parse({ name: "anyone" });
     await expect(
       resolveEntityTool.handler(input, ctxFor(resolveEntityTool.errors)),
-    ).rejects.toMatchObject({ data: { reason: 'mirror_not_ready' } });
+    ).rejects.toMatchObject({ data: { reason: "mirror_not_ready" } });
   });
 });
 
+<<<<<<< HEAD
 describe('GLEIF text with Markdown syntax on both surfaces (issue #96)', () => {
   /** A synthetic 20-character LEI: the tag, zero-padded to 18 characters, then two digits. */
   const lei = (tag: string): string => `${tag.padEnd(18, '0')}00`;
@@ -1784,6 +1964,13 @@ describe('GLEIF text with Markdown syntax on both surfaces (issue #96)', () => {
       `(uk, entry QV-1): matched "${LISTED_NAME}" — exact — matched on: legal_name "${ROOT_NAME}"`,
     );
     expect(marksOf(text)).toEqual(new Set(['strong', 'code_inline']));
+=======
+  it("search_identifier throws the mirror-not-ready contract before any sync", async () => {
+    const input = searchIdentifierTool.input.parse({ identifier: "1234567" });
+    await expect(
+      searchIdentifierTool.handler(input, ctxFor(searchIdentifierTool.errors)),
+    ).rejects.toMatchObject({ data: { reason: "mirror_not_ready" } });
+>>>>>>> origin/dev
   });
 });
 
@@ -2171,9 +2358,9 @@ function renderFormat<T>(
   tool: { format?: (result: T) => Array<{ type: string; text?: string }> },
   result: T,
 ): string {
-  if (!tool.format) return '';
+  if (!tool.format) return "";
   return tool
     .format(result)
-    .map((c) => c.text ?? '')
-    .join('\n');
+    .map((c) => c.text ?? "")
+    .join("\n");
 }

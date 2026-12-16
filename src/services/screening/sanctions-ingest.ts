@@ -2263,6 +2263,7 @@ function parseUnEntry(
   };
 }
 
+<<<<<<< HEAD
 /**
  * A UN `LISTED_ON` date without the UTC offset some values carry
  * (`2015-07-01-04:00` → `2015-07-01`): a calendar date's offset says nothing
@@ -2270,6 +2271,183 @@ function parseUnEntry(
  */
 function unListedOn(text: string | undefined): string | undefined {
   return text?.match(/^(\d{4}-\d{2}-\d{2})(?:Z|[+-]\d{2}:\d{2})$/)?.[1] ?? text;
+=======
+// ─── US BIS CSV sources (Entity / DPL / Unverified) ────────────────────────────
+
+function mapBisEntityType(value: string | undefined): EntityType {
+  const v = value?.toLowerCase() ?? '';
+  if (v.includes('person') || v.includes('individual')) return 'person';
+  if (v.includes('vessel') || v.includes('ship')) return 'vessel';
+  if (v.includes('aircraft') || v.includes('plane')) return 'aircraft';
+  if (v.includes('entity') || v.includes('company') || v.includes('organization')) {
+    return 'organization';
+  }
+  return 'unknown';
+}
+
+function mapBisProgram(source: BisSourceCode): string {
+  if (source === 'us_bis_entity') return 'US-BIS-ENTITY-LIST';
+  if (source === 'us_bis_dpl') return 'US-BIS-DENIED-PERSONS-LIST';
+  return 'US-BIS-UNVERIFIED-LIST';
+}
+
+function parseBisRow(
+  row: Record<string, string>,
+  source: BisSourceCode,
+  idKey: string | undefined,
+  nameKey: string,
+  rowNumber: number,
+  rejections: IngestRejections,
+): NormalizedDesignation | null {
+  const primaryName = row[nameKey]?.trim();
+  if (!isUsableName(primaryName)) {
+    rejections.unusableName += 1;
+    return null;
+  }
+  const sourceEntryId =
+    (idKey ? row[idKey]?.trim() : undefined) || `${fold(primaryName)}:${rowNumber}`;
+
+  const aliases = [
+    lookupRow(row, ['aka', 'alias', 'aliases', 'alternate_name', 'alternate_names']),
+    lookupRow(row, ['fka', 'former_name', 'previous_name']),
+  ]
+    .flatMap((value) => (value ? value.split(/[;|]/g).map((part) => part.trim()) : []))
+    .filter((value) => isUsableName(value))
+    .map(
+      (name): NameRecord => ({
+        name,
+        nameType: 'aka',
+      }),
+    );
+
+  const addressParts = [
+    lookupRow(row, ['address', 'street_address', 'address_1']),
+    lookupRow(row, ['city']),
+    lookupRow(row, ['state', 'province', 'region']),
+    lookupRow(row, ['postal_code', 'zip']),
+    lookupRow(row, ['country', 'country_name']),
+  ].filter((value): value is string => Boolean(value));
+
+  const identifiers: IdentifierRecord[] = [];
+  for (const [key, value] of Object.entries(row)) {
+    const trimmed = value.trim();
+    if (!trimmed || key === idKey || key === nameKey) continue;
+    if (!/(identifier|id|number|passport|registration|imo|license)/i.test(key)) continue;
+    identifiers.push({ type: key, value: trimmed });
+  }
+
+  const program =
+    lookupRow(row, ['program', 'regulation', 'rule', 'license_requirement']) ??
+    mapBisProgram(source);
+  const designationDate = lookupRow(row, [
+    'effective_date',
+    'listed_on',
+    'date_added',
+    'publication_date',
+  ]);
+
+  return {
+    id: `${source}:${sourceEntryId}:${rowNumber}`,
+    source,
+    sourceEntryId: `${sourceEntryId}:${rowNumber}`,
+    entityType:
+      source === 'us_bis_entity'
+        ? 'organization'
+        : mapBisEntityType(lookupRow(row, ['entity_type', 'type', 'category'])),
+    primaryName,
+    ...opt('program', program),
+    ...opt('designationDate', designationDate),
+    payload: {
+      aliases,
+      identifiers,
+      addresses: addressParts.length
+        ? [
+            {
+              full: addressParts.join(', '),
+              ...opt('country', lookupRow(row, ['country'])),
+            },
+          ]
+        : [],
+      datesOfBirth: [],
+      nationalities: [],
+      ...opt('remarks', lookupRow(row, ['remarks', 'notes', 'comment'])),
+    },
+  };
+}
+
+/** Parse one BIS CSV payload into normalized designations. */
+export function parseBisCsv(
+  csv: string,
+  source: BisSourceCode,
+  rejections: IngestRejections = createRejections(),
+): NormalizedDesignation[] {
+  const lines = csv.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  if (lines.length === 0) return [];
+
+  const headerLine = lines[0];
+  if (!headerLine) return [];
+  const headerCells = parseCsvLine(headerLine).map(normalizeCsvHeader);
+  const idKey = bisIdColumn(headerCells);
+  const nameKey = bisNameColumn(headerCells);
+  if (!nameKey) return [];
+
+  const out: NormalizedDesignation[] = [];
+  for (const [index, line] of lines.slice(1).entries()) {
+    const values = parseCsvLine(line);
+    const row: Record<string, string> = {};
+    for (let i = 0; i < headerCells.length; i += 1) {
+      const key = headerCells[i];
+      if (!key) continue;
+      row[key] = values[i] ?? '';
+    }
+    const parsed = parseBisRow(row, source, idKey, nameKey, index + 2, rejections);
+    if (parsed) out.push(parsed);
+  }
+
+  return out;
+}
+
+/** Stream normalized BIS records from a decoded CSV text stream. */
+export async function* streamBisCsvFromText(
+  textChunks: AsyncIterable<string>,
+  source: BisSourceCode,
+  state: HarvestState,
+): AsyncGenerator<NormalizedDesignation> {
+  let headers: string[] | undefined;
+  let idKey: string | undefined;
+  let nameKey: string | undefined;
+  let rowNumber = 1;
+  for await (const line of splitLines(textChunks)) {
+    if (!line.trim()) continue;
+    if (!headers) {
+      headers = parseCsvLine(line).map(normalizeCsvHeader);
+      idKey = bisIdColumn(headers);
+      nameKey = bisNameColumn(headers);
+      continue;
+    }
+    rowNumber += 1;
+    if (!nameKey) continue;
+
+    const values = parseCsvLine(line);
+    const row: Record<string, string> = {};
+    for (let i = 0; i < headers.length; i += 1) {
+      const key = headers[i];
+      if (!key) continue;
+      row[key] = values[i] ?? '';
+    }
+
+    const parsed = parseBisRow(row, source, idKey, nameKey, rowNumber, state.rejections);
+    if (parsed) yield parsed;
+  }
+}
+
+function buildBisIngester(source: BisSourceCode, url: string): SanctionsIngester {
+  return buildStreamingIngester({
+    source,
+    url: () => url,
+    stream: (text, state) => streamBisCsvFromText(text, source, state),
+  });
+>>>>>>> origin/dev
 }
 
 // ─── Registry + sync factory ─────────────────────────────────────────────────
@@ -2284,7 +2462,10 @@ export function buildSanctionsIngesters() {
     buildEuIngester(),
     buildUkIngester(),
     buildUnIngester(),
+<<<<<<< HEAD
     ...csl.ingesters,
+=======
+>>>>>>> origin/dev
   ];
   return Object.assign(ingesters, { dispose: csl.dispose });
 }

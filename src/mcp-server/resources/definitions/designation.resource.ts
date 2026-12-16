@@ -46,6 +46,7 @@ export const designationResource = resource('sanctions://designation/{source}/{e
   // cache would serve it past that gate.
   cacheHint: { ttlMs: 3_600_000, cacheScope: 'private' },
   params: z.object({
+<<<<<<< HEAD
     source: z.enum(SOURCE_CODES).describe('Source list the entry belongs to.'),
     entryId: z
       .string()
@@ -53,6 +54,21 @@ export const designationResource = resource('sanctions://designation/{source}/{e
       .describe(
         "The source list's own entry ID, the reference number the list publishes for the entry, or, on uk and eu, the UN reference number the entry implements, percent-encoded as a URI segment. Matched trimmed and case-insensitive: entry ID first, then reference number, then UN reference number, then a UN reference number in another zero padding (LYi.28, LYi.028).",
       ),
+=======
+    source: z
+      .enum([
+        'ofac_sdn',
+        'ofac_consolidated',
+        'eu',
+        'uk',
+        'un',
+        'us_bis_entity',
+        'us_bis_dpl',
+        'us_bis_unverified',
+      ])
+      .describe('Source list the entry belongs to.'),
+    entryId: z.string().min(1).describe("The source list's own entry ID."),
+>>>>>>> origin/dev
   }),
   errors: [
     {
