@@ -32,18 +32,24 @@ import {
   SCREENING_CAVEAT,
   SOURCE_LICENSES,
   sourceUrls,
-} from "@/mcp-server/tools/definitions/_shared.js";
-import { getScreeningService } from "@/services/screening/screening-service.js";
+} from '@/mcp-server/tools/definitions/_shared.js';
 import {
-  SOURCE_CODES,
-  SOURCE_LABELS,
-  type SourceCode,
-} from "@/services/screening/types.js";
+  type IdentifierCategory,
+  identifierCategory,
+  identifierKey,
+} from '@/services/screening/identifier-matching.js';
+import { getScreeningService } from '@/services/screening/screening-service.js';
+import { SOURCE_CODES, SOURCE_LABELS, type SourceCode } from '@/services/screening/types.js';
 
-const SOURCE_ENUM = z.enum([
-  "ofac_sdn", "ofac_consolidated", "eu", "uk", "un",
-  "us_bis_entity", "us_bis_dpl", "us_bis_unverified",
-]);
+const SOURCE_ENUM = z.enum(SOURCE_CODES);
+
+const PartnerIdentifierSchema = z
+  .object({
+    type: z.string().min(1).optional().describe('Optional identifier category, such as IMO.'),
+    value: z.string().min(1).describe('Published identifier value.'),
+  })
+  .strict()
+  .describe('An identifier to screen alongside the business partner name.');
 
 const BusinessPartnerScreenRequestSchema = z
   .object({
@@ -223,6 +229,24 @@ const CaseDecisionRequestSchema = z
 
 type BusinessPartnerScreenRequest = z.infer<typeof BusinessPartnerScreenRequestSchema>;
 type NamedBusinessPartnerScreenRequest = BusinessPartnerScreenRequest & { name: string };
+
+function restIdentifierCategory(
+  type: string | undefined,
+  value: string,
+): IdentifierCategory | 'any' {
+  if (!type?.trim()) return 'any';
+  const label = type.trim().toLowerCase();
+  if (label === 'imo') return 'imo';
+  if (label === 'swift' || label === 'bic' || label === 'swift/bic') return 'swift_bic';
+  if (label === 'national id') return 'national_id';
+  if (label === 'digital currency address') return 'digital_currency_address';
+  return identifierCategory(type, value);
+}
+
+function normalizedIdentifierQuery(type: string | undefined, value: string): string {
+  const category = restIdentifierCategory(type, value);
+  return category === 'any' ? value.trim() : identifierKey(category, value);
+}
 
 type ScreeningResponseBody = {
   businessPartner: {
@@ -430,7 +454,7 @@ async function routeRequest(req: IncomingMessage, res: ServerResponse): Promise<
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
 
     if (url.pathname === '/mcp' || url.pathname.startsWith('/mcp/')) {
-      await proxyMcpRequest(req, res, url);
+      proxyMcpRequest(req, res, url);
       return;
     }
 
@@ -550,7 +574,7 @@ async function handleOpenApiYaml(res: ServerResponse): Promise<void> {
       const spec = await readFile(specPath, 'utf8');
       writeText(res, 200, spec, 'application/yaml; charset=utf-8');
       return;
-    } catch { }
+    } catch {}
   }
 
   writeJson(res, 500, {
@@ -561,21 +585,18 @@ async function handleOpenApiYaml(res: ServerResponse): Promise<void> {
   });
 }
 
-async function proxyMcpRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  url: URL,
-): Promise<void> {
+function proxyMcpRequest(req: IncomingMessage, res: ServerResponse, url: URL): void {
   const serverConfig = getServerConfig();
+  const proxyHost = serverConfig.restMcpProxyHost || '127.0.0.1';
   const upstream = httpRequest(
     {
-      hostname: serverConfig.restMcpProxyHost,
+      hostname: proxyHost,
       port: config.mcpHttpPort,
       method: req.method,
       path: `${url.pathname}${url.search}`,
       headers: {
         ...req.headers,
-        host: `${serverConfig.restMcpProxyHost}:${config.mcpHttpPort}`,
+        host: `${proxyHost}:${config.mcpHttpPort}`,
         'x-forwarded-host': req.headers.host ?? '',
       },
     },
@@ -664,9 +685,7 @@ async function handleGetDesignation(
       addresses: designation.payload.addresses,
       datesOfBirth: designation.payload.datesOfBirth,
       nationalities: designation.payload.nationalities,
-      ...(designation.payload.vesselDetails
-        ? { vesselDetails: designation.payload.vesselDetails }
-        : {}),
+      ...(designation.payload.features ? { features: designation.payload.features } : {}),
       ...(designation.payload.remarks ? { remarks: designation.payload.remarks } : {}),
       caveat: SCREENING_CAVEAT,
     },
@@ -697,33 +716,33 @@ async function handleBusinessPartnerScreen(
   const response = input.name
     ? await executeScreening(input as typeof input & { name: string }, reqLog)
     : {
-      body: {
-        businessPartner: {
-          ...(input.bpId ? { bpId: input.bpId } : {}),
-          name: '',
-          ...(input.country ? { country: input.country } : {}),
-          ...(input.role ? { role: input.role } : {}),
+        body: {
+          businessPartner: {
+            ...(input.bpId ? { bpId: input.bpId } : {}),
+            name: '',
+            ...(input.country ? { country: input.country } : {}),
+            ...(input.role ? { role: input.role } : {}),
+          },
+          screening: {
+            normalizedQuery: '',
+            requestedMatchMode: input.matchMode,
+            matchModeUsed: 'strict' as const,
+            entityType: input.entityType,
+            ...(input.minScore !== undefined ? { minScore: input.minScore } : {}),
+            sources: input.sources && input.sources.length > 0 ? input.sources : [...SOURCE_CODES],
+          },
+          pagination: {
+            limit: input.limit,
+            offset: input.offset,
+            returned: 0,
+            totalAvailable: 0,
+            totalAvailableBasis: 'exact',
+            hasMore: false,
+          },
+          hits: [],
+          caveat: SCREENING_CAVEAT,
         },
-        screening: {
-          normalizedQuery: '',
-          requestedMatchMode: input.matchMode,
-          matchModeUsed: 'strict' as const,
-          entityType: input.entityType,
-          ...(input.minScore !== undefined ? { minScore: input.minScore } : {}),
-          sources: input.sources && input.sources.length > 0 ? input.sources : [...SOURCE_CODES],
-        },
-        pagination: {
-          limit: input.limit,
-          offset: input.offset,
-          returned: 0,
-          totalAvailable: 0,
-          totalAvailableBasis: 'exact',
-          hasMore: false,
-        },
-        hits: [],
-        caveat: SCREENING_CAVEAT,
-      },
-    };
+      };
   if ('error' in response) {
     writeJson(res, response.status, {
       error: response.error,
@@ -740,38 +759,41 @@ async function handleBusinessPartnerScreen(
   const sources = input.sources && input.sources.length > 0 ? input.sources : [...SOURCE_CODES];
   const identifierResults = await Promise.all(
     input.identifiers.map((identifier) =>
-      svc.searchIdentifier({
-        query: identifier.value,
-        ...(identifier.type ? { identifierType: identifier.type } : {}),
-        entityType: input.entityType,
+      svc.screenIdentifier({
+        value: identifier.value,
+        type: restIdentifierCategory(identifier.type, identifier.value),
         sources,
-        limit: input.limit,
-        offset: 0,
       }),
     ),
   );
   const identifierHits = await Promise.all(
     identifierResults.flatMap((result) =>
-      result.hits.map(async (hit) => {
-        const designation = await svc.getDesignation(hit.source, hit.sourceEntryId);
-        return {
-          source: hit.source,
-          sourceLabel: SOURCE_LABELS[hit.source],
-          sourceEntryId: hit.sourceEntryId,
-          entityType: hit.entityType,
-          primaryName: hit.primaryName,
-          matchedName: hit.primaryName,
-          matchedNameType: 'primary',
-          matchType: 'exact' as const,
-          identifier: hit.identifier,
-          identifierMatchType: hit.matchType,
-          matchEvidence: [`identifier_${hit.matchType}`, `identifier_type_${hit.identifier.type}`],
-          aliases: designation?.payload.aliases ?? [],
-          identifiers: designation?.payload.identifiers ?? [],
-          ...(hit.program ? { program: hit.program } : {}),
-          ...(hit.designationDate ? { designationDate: hit.designationDate } : {}),
-        };
-      }),
+      result
+        .filter((hit) => input.entityType === 'any' || hit.entityType === input.entityType)
+        .map(async (hit) => {
+          const identifier = hit.matchedIdentifiers[0];
+          if (!identifier) return;
+          const designation = await svc.getDesignation(hit.source, hit.sourceEntryId);
+          return {
+            source: hit.source,
+            sourceLabel: SOURCE_LABELS[hit.source],
+            sourceEntryId: hit.sourceEntryId,
+            entityType: hit.entityType,
+            primaryName: hit.primaryName,
+            matchedName: hit.primaryName,
+            matchedNameType: 'primary',
+            matchType: 'exact' as const,
+            identifier,
+            identifierMatchType: 'exact',
+            matchEvidence: ['identifier_exact', `identifier_type_${identifier.type}`],
+            aliases: designation?.payload.aliases ?? [],
+            identifiers: designation?.payload.identifiers ?? [],
+            ...(hit.program ? { program: hit.program } : {}),
+            ...(designation?.designationDate
+              ? { designationDate: designation.designationDate }
+              : {}),
+          };
+        }),
     ),
   );
   const mergedHits = new Map<string, Record<string, unknown>>();
@@ -783,6 +805,7 @@ async function handleBusinessPartnerScreen(
     });
   }
   for (const hit of identifierHits) {
+    if (!hit) continue;
     const key = `${hit.source}|${hit.sourceEntryId}`;
     const existing = mergedHits.get(key);
     if (existing) {
@@ -843,49 +866,56 @@ async function handleIdentifierScreen(req: IncomingMessage, res: ServerResponse)
   }
 
   const sources = input.sources && input.sources.length > 0 ? input.sources : [...SOURCE_CODES];
-  const result = await svc.searchIdentifier({
-    query: input.identifier,
-    ...(input.identifierType ? { identifierType: input.identifierType } : {}),
-    entityType: input.entityType,
+  const allHits = await svc.screenIdentifier({
+    value: input.identifier,
+    type: restIdentifierCategory(input.identifierType, input.identifier),
     sources,
-    limit: input.limit,
-    offset: input.offset,
   });
-  const hasMore = input.offset + result.hits.length < result.totalAvailable;
+  const matchingHits = allHits.filter(
+    (hit) => input.entityType === 'any' || hit.entityType === input.entityType,
+  );
+  const page = matchingHits.slice(input.offset, input.offset + input.limit);
+  const hasMore = input.offset + page.length < matchingHits.length;
   const body: IdentifierResponseBody = {
     identifier: input.identifier,
     ...(input.identifierType ? { identifierType: input.identifierType } : {}),
-    normalizedQuery: result.normalizedQuery,
+    normalizedQuery: normalizedIdentifierQuery(input.identifierType, input.identifier),
     pagination: {
       limit: input.limit,
       offset: input.offset,
-      returned: result.hits.length,
-      totalAvailable: result.totalAvailable,
+      returned: page.length,
+      totalAvailable: matchingHits.length,
       hasMore,
-      ...(hasMore ? { nextOffset: input.offset + result.hits.length } : {}),
+      ...(hasMore ? { nextOffset: input.offset + page.length } : {}),
     },
-    hits: await Promise.all(
-      result.hits.map(async (hit) => {
-        const designation = await svc.getDesignation(hit.source, hit.sourceEntryId);
-        return {
-          source: hit.source,
-          sourceLabel: SOURCE_LABELS[hit.source],
-          sourceEntryId: hit.sourceEntryId,
-          entityType: hit.entityType,
-          primaryName: hit.primaryName,
-          identifier: hit.identifier,
-          matchType: hit.matchType,
-          aliases: designation?.payload.aliases ?? [],
-          identifiers: designation?.payload.identifiers ?? [],
-          ...(hit.program ? { program: hit.program } : {}),
-          ...(hit.designationDate ? { designationDate: hit.designationDate } : {}),
-        };
-      }),
-    ),
-    ...(result.totalAvailable === 0
+    hits: (
+      await Promise.all(
+        page.map(async (hit) => {
+          const designation = await svc.getDesignation(hit.source, hit.sourceEntryId);
+          const identifier = hit.matchedIdentifiers[0];
+          if (!identifier) return;
+          return {
+            source: hit.source,
+            sourceLabel: SOURCE_LABELS[hit.source],
+            sourceEntryId: hit.sourceEntryId,
+            entityType: hit.entityType,
+            primaryName: hit.primaryName,
+            identifier,
+            matchType: 'exact',
+            aliases: designation?.payload.aliases ?? [],
+            identifiers: designation?.payload.identifiers ?? [],
+            ...(hit.program ? { program: hit.program } : {}),
+            ...(designation?.designationDate
+              ? { designationDate: designation.designationDate }
+              : {}),
+          };
+        }),
+      )
+    ).filter((hit) => hit !== undefined),
+    ...(matchingHits.length === 0
       ? {
-        notice: `No published identifier matched "${input.identifier}" across the selected lists. This is NOT a clearance.`,
-      }
+          notice: `No published identifier matched "${input.identifier}" across the selected lists. This is NOT a clearance.`,
+        }
       : {}),
     caveat: SCREENING_CAVEAT,
   };
@@ -1423,44 +1453,44 @@ async function executeScreening(
   reqLog: ContextLogger,
 ): Promise<
   | {
-    body: {
-      businessPartner: {
-        bpId?: string;
-        name: string;
-        country?: string;
-        role?: "customer" | "vendor" | "other";
+      body: {
+        businessPartner: {
+          bpId?: string;
+          name: string;
+          country?: string;
+          role?: 'customer' | 'vendor' | 'other';
+        };
+        screening: {
+          normalizedQuery: string;
+          requestedMatchMode: 'strict' | 'fuzzy';
+          matchModeUsed: 'strict' | 'fuzzy';
+          entityType: 'any' | 'person' | 'organization' | 'vessel' | 'aircraft';
+          minScore?: number;
+          sources: Array<z.infer<typeof SOURCE_ENUM>>;
+          sourcesAsOf?: string;
+        };
+        pagination: {
+          limit: number;
+          offset: number;
+          returned: number;
+          totalAvailable: number;
+          totalAvailableBasis: string;
+          hasMore: boolean;
+          nextOffset?: number;
+        };
+        hits: Array<Record<string, unknown>>;
+        notice?: string;
+        caveat: string;
       };
-      screening: {
-        normalizedQuery: string;
-        requestedMatchMode: "strict" | "fuzzy";
-        matchModeUsed: "strict" | "fuzzy";
-        entityType: "any" | "person" | "organization" | "vessel" | "aircraft";
-        minScore?: number;
-        sources: Array<z.infer<typeof SOURCE_ENUM>>;
-        sourcesAsOf?: string;
-      };
-      pagination: {
-        limit: number;
-        offset: number;
-        returned: number;
-        totalAvailable: number;
-        totalAvailableBasis: string;
-        hasMore: boolean;
-        nextOffset?: number;
-      };
-      hits: Array<Record<string, unknown>>;
-      notice?: string;
-      caveat: string;
-    };
-  }
+    }
   | {
-    status: 503;
-    error: {
-      code: "mirror_not_ready";
-      message: string;
-      recovery: string;
-    };
-  }
+      status: 503;
+      error: {
+        code: 'mirror_not_ready';
+        message: string;
+        recovery: string;
+      };
+    }
 > {
   const svc = getScreeningService();
   const sanctions = await svc.sanctionsReadiness();
@@ -1706,9 +1736,7 @@ function normalizeCaseHits(hits: Array<Record<string, unknown>>): StoredCaseHit[
         ? hit.matchedName
         : undefined;
     const matchType =
-      hit.matchType === "exact" ||
-        hit.matchType === "strong" ||
-        hit.matchType === "approximate"
+      hit.matchType === 'exact' || hit.matchType === 'strong' || hit.matchType === 'approximate'
         ? hit.matchType
         : undefined;
     if (!source || !sourceEntryId || !matchedName || !matchType) continue;

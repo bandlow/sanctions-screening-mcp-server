@@ -2,6 +2,50 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.8.0](changelog/0.8.x/0.8.0.md) — 2026-12-13
+
+Add sanctions_list_designations, OFAC ProfileRelationship links, UK designation details, mode alias for matchMode, one-to-one fuzzy and LEI token coverage, opt-in usage reporting, and mcp-ts-core 0.13.27.
+
+## [0.7.1](changelog/0.7.x/0.7.1.md) — 2026-11-25
+
+List and GLEIF text reaches content[] as escaped Markdown, strict completion pairs each query word with its own name word, a strict screen of a Russian-alphabet name also reads the lists it matched for its romanization, and Public Company Limited, Public Company Ltd, and Public Ltd read as PLC.
+
+## [0.7.0](changelog/0.7.x/0.7.0.md) — 2026-11-19 · ⚠️ Breaking
+
+Screen UK and UN designations by native-script name, match legal-form spellings and sound-alike transliterations, look designations up by UN reference number, and read per-list harvest and document dates. Ownership traces page by record count alone, and GLEIF records carry entity status and successors.
+
+## [0.6.1](changelog/0.6.x/0.6.1.md) — 2026-11-11
+
+Screening keeps more potential matches visible and accepts common LEI and page-limit inputs.
+
+## [0.6.0](changelog/0.6.x/0.6.0.md) — 2026-10-31
+
+Screen BIS and State export-control lists and continue ownership investigations across bounded pages.
+
+## [0.5.1](changelog/0.5.x/0.5.1.md) — 2026-10-20
+
+Fuzzy recall across early typos and Russian comparison forms, with scheduled refreshes isolated from serving requests.
+
+## [0.5.0](changelog/0.5.x/0.5.0.md) — 2026-10-03 · ⚠️ Breaking
+
+sanctions_screen_name pages every match it counts, pools fuzzy candidates per list, and returns an OFAC party both OFAC lists publish as one hit; sanctions_get_entity and trace nodes also screen other names and look up the LEI and registration number. Existing mirrors need mirror:refresh for the data fixes.
+
+## [0.4.0](changelog/0.4.x/0.4.0.md) — 2026-09-25 · ⚠️ Breaking
+
+GLEIF refresh applies the delta window its checkpoint calls for, deletions included, and now runs on the HTTP cron; sanctions_resolve_entity searches every name GLEIF publishes; ownership traces report each node's parent status from GLEIF reporting exceptions. Existing mirrors need one mirror:init.
+
+## [0.3.0](changelog/0.3.x/0.3.0.md) — 2026-09-25 · ⚠️ Breaking
+
+New sanctions_screen_identifier looks up an IMO number, SWIFT/BIC, wallet address, or document number exactly; sanctions_get_designation resolves published reference numbers; dates keep the precision their source published; and a failing source no longer stops a sanctions refresh.
+
+## [0.2.0](changelog/0.2.x/0.2.0.md) — 2026-09-24 · ⚠️ Breaking · 🛡️ Security
+
+Native-script names are indexed and screenable, XML entities are decoded at parse time, sanctions_get_designation returns the details each list publishes, and a refresh removes delisted designations. Both name tools now reject unmatchable and oversized names.
+
+## [0.1.12](changelog/0.1.x/0.1.12.md) — 2026-09-20 · ⚠️ Breaking
+
+Adopts mcp-ts-core 0.13.6: an out-of-schema tool call now returns InvalidParams instead of ValidationError, and snake_case/kebab-case argument spellings are rewritten instead of rejected. Also declares node-cron so the scheduled sanctions-mirror refresh registers on HTTP boot (#28).
+
 ## [0.1.11](changelog/0.1.x/0.1.11.md) — 2026-08-25
 
 Adopt @cyanheads/mcp-ts-core 0.12: tool inputs are strict at the root, so an undeclared argument key is rejected by name instead of silently ignored — and the docs that named parameters in snake_case now match the camelCase the schemas declare

@@ -173,9 +173,12 @@ components:
             eu,
             uk,
             un,
-            us_bis_entity,
-            us_bis_dpl,
-            us_bis_unverified,
+            bis_el,
+            bis_dpl,
+            bis_uvl,
+            bis_meu,
+            state_dtc,
+            state_acn,
           ]
     EntryIdPath:
       name: entryId
@@ -246,9 +249,12 @@ components:
                 eu,
                 uk,
                 un,
-                us_bis_entity,
-                us_bis_dpl,
-                us_bis_unverified,
+                bis_el,
+                bis_dpl,
+                bis_uvl,
+                bis_meu,
+                state_dtc,
+                state_acn,
               ]
         limit:
           type: integer
@@ -288,9 +294,12 @@ components:
                 eu,
                 uk,
                 un,
-                us_bis_entity,
-                us_bis_dpl,
-                us_bis_unverified,
+                bis_el,
+                bis_dpl,
+                bis_uvl,
+                bis_meu,
+                state_dtc,
+                state_acn,
               ]
         limit:
           type: integer
@@ -512,20 +521,13 @@ components:
           }
         value: { type: string, minLength: 1 }
 
-    VesselDetails:
+    FeatureRecord:
       type: object
-      required: [callSigns, formerFlags]
+      required: [type, value]
       properties:
-        flag: { type: string }
-        formerFlags:
-          type: array
-          items: { type: string }
-        vesselType: { type: string }
-        callSigns:
-          type: array
-          items: { type: string }
-        tonnage: { type: string }
-        grossRegisteredTonnage: { type: string }
+        type: { type: string }
+        value: { type: string }
+        circa: { type: boolean }
 
     DesignationDetails:
       type: object
@@ -551,9 +553,12 @@ components:
               eu,
               uk,
               un,
-              us_bis_entity,
-              us_bis_dpl,
-              us_bis_unverified,
+              bis_el,
+              bis_dpl,
+              bis_uvl,
+              bis_meu,
+              state_dtc,
+              state_acn,
             ]
         sourceLabel: { type: string }
         sourceEntryId: { type: string }
@@ -603,8 +608,10 @@ components:
         nationalities:
           type: array
           items: { type: string }
-        vesselDetails:
-          $ref: "#/components/schemas/VesselDetails"
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeatureRecord"
         remarks: { type: string }
         caveat: { type: string }
 
@@ -740,9 +747,12 @@ components:
                     eu,
                     uk,
                     un,
-                    us_bis_entity,
-                    us_bis_dpl,
-                    us_bis_unverified,
+                    bis_el,
+                    bis_dpl,
+                    bis_uvl,
+                    bis_meu,
+                    state_dtc,
+                    state_acn,
                   ]
             limit:
               type: integer
@@ -1091,9 +1101,12 @@ components:
                 eu,
                 uk,
                 un,
-                us_bis_entity,
-                us_bis_dpl,
-                us_bis_unverified,
+                bis_el,
+                bis_dpl,
+                bis_uvl,
+                bis_meu,
+                state_dtc,
+                state_acn,
               ]
         limit:
           type: integer

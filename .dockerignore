@@ -45,6 +45,7 @@ yarn-error.log*
 # TYPESCRIPT & JAVASCRIPT
 # =============================================================================
 *.tsbuildinfo
+.tsbuildinfo.*
 .tscache/
 *.js.map
 *.mjs.map
@@ -164,11 +165,9 @@ coverage/
 # =============================================================================
 # ENVIRONMENT & CONFIGURATION
 # =============================================================================
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env*
+.mcpregistry_github_token
+.mcpregistry_registry_token
 .sample-env
 sample.*
 !sample.template.*
