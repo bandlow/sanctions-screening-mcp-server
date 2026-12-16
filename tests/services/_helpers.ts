@@ -8,11 +8,13 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { vi } from 'vitest';
 import { resetServerConfig } from '@/config/server-config.js';
 import {
   FIXTURE_DESIGNATIONS,
   FIXTURE_LEI_ENTITIES,
   FIXTURE_LEI_RELATIONSHIPS,
+  FIXTURE_REPORTING_EXCEPTIONS,
 } from '@/services/screening/fixtures.js';
 import {
   buildScreeningService,
@@ -60,6 +62,7 @@ export async function seededService(): Promise<SeededService> {
     designations: FIXTURE_DESIGNATIONS,
     leiEntities: FIXTURE_LEI_ENTITIES,
     leiRelationships: FIXTURE_LEI_RELATIONSHIPS,
+    reportingExceptions: FIXTURE_REPORTING_EXCEPTIONS,
   });
 
   return {
@@ -112,6 +115,7 @@ export async function seededGlobalService(): Promise<SeededService> {
     designations: FIXTURE_DESIGNATIONS,
     leiEntities: FIXTURE_LEI_ENTITIES,
     leiRelationships: FIXTURE_LEI_RELATIONSHIPS,
+    reportingExceptions: FIXTURE_REPORTING_EXCEPTIONS,
   });
 
   return {
@@ -150,4 +154,50 @@ export async function emptyGlobalService(): Promise<SeededService> {
       resetScreeningService();
     },
   };
+}
+
+/**
+ * Restart the GLOBAL service on its mirror, as a server process starting on a
+ * mirror another process left: the new service opens the file afresh. The
+ * returned cleanup closes it, then runs `previous`'s.
+ */
+export async function restartGlobalService(previous: SeededService): Promise<SeededService> {
+  await previous.service.close();
+  resetScreeningService();
+  initScreeningService();
+  const service = getScreeningService();
+  return {
+    service,
+    cleanup: async () => {
+      await service.close();
+      await previous.cleanup();
+    },
+  };
+}
+
+/**
+ * Hold the index rebuild `service`'s sanctions runs end with until `release()`.
+ * `held` resolves once a run has harvested its last list and reached the
+ * rebuild, its sync state still `in_progress`; the rebuild then runs unchanged,
+ * and the run's final state commits after it.
+ */
+export function holdRebuild(service: ScreeningService): {
+  held: Promise<void>;
+  release: () => void;
+} {
+  const rebuild = service.rebuildSearchIndexes.bind(service);
+  let reached: () => void = () => {};
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(service, 'rebuildSearchIndexes').mockImplementation(async (outcomes) => {
+    reached();
+    await gate;
+    return rebuild(outcomes);
+  });
+  return { held, release };
 }

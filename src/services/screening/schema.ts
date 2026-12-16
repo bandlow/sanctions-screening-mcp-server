@@ -2,30 +2,74 @@
  * @fileoverview SQLite schema specs and auxiliary-table DDL for the two mirrors
  * this server owns: the sanctions `designation` mirror (with a per-alias `name`
  * matching index + its own FTS) and the GLEIF `lei_entity` mirror (with a
- * `lei_relationship` aux table for ownership traversal). The MirrorService owns
+ * per-name `lei_name` matching index + its own FTS, a `lei_relationship` aux table
+ * for ownership traversal, and a `lei_reporting_exception` aux table for the
+ * parents entities decline to report). The MirrorService owns
  * the primary tables + their FTS + sync state via `sqliteMirrorStore`; the
  * auxiliary tables below are created idempotently on the raw handle.
  *
- * Why not the store's `migrations`: the framework's migration runner skips ALL
- * migrations on a brand-new DB (it stamps the current version without running
- * them, since there is no older data to transform). Auxiliary DDL therefore must
- * be applied directly — every statement here is `CREATE … IF NOT EXISTS`, so
- * `ensureAuxSchema` is safe to run on every open.
+ * Why not the store's `migrations` for the aux tables: they are standing
+ * schema, not a one-time transformation of older data, and the mirror lifecycle
+ * scripts reach the raw handle on paths the store's sync never runs. Owning the
+ * DDL here gives both paths one definition — every statement is `CREATE … IF NOT
+ * EXISTS`, so `ensureDesignationAuxSchema` and `ensureLeiAuxSchema` are safe to
+ * run on every open. A new column on a
+ * primary table is different: the store's generic upsert writes every declared
+ * column, so a mirror written before the column existed must gain it before its
+ * first write — that is what the designation spec's migrations do. So is an
+ * index a spec stops declaring: the declarative DDL only creates, so a mirror
+ * that has the index keeps it until a migration drops it — the GLEIF spec's.
  * @module services/screening/schema
  */
 
-import type { SchemaSpec, SqliteHandle } from '@cyanheads/mcp-ts-core/mirror';
+import type { SqliteHandle, SqliteMirrorStoreSpec } from '@cyanheads/mcp-ts-core/mirror';
 
 /** Primary table name for the sanctions designation mirror. */
 export const DESIGNATION_TABLE = 'designation';
+/** Case-insensitive `(source, reference_number)` lookup index, created by the designation spec's v2 migration. */
+export const REFERENCE_NUMBER_INDEX = 'designation_source_reference_number_idx';
+/** Case-insensitive `(source, un_reference_number)` lookup index, created by the designation spec's v3 migration. */
+export const UN_REFERENCE_NUMBER_INDEX = 'designation_source_un_reference_number_idx';
 /** Per-name/alias matching index, projected from `designation.payload`. */
 export const NAME_TABLE = 'name';
-/** FTS5 contentless-external index over `name.normalized`. */
+/** FTS5 external-content index over `name.normalized` — the shape every release's strict match reads. */
 export const NAME_FTS_TABLE = 'name_fts';
+/** FTS5 external-content index over `name`'s fold tokens, suffix terms, and phonetic keys, for fuzzy blocking. */
+export const NAME_BLOCKING_FTS_TABLE = 'name_blocking_fts';
+/** Fuzzy-only romanized comparison forms and typo signatures; strict FTS never reads it. */
+export const NAME_SUPPLEMENT_FTS_TABLE = 'name_supplement_fts';
+/** One row: the sync-state stamp of the designation data the name index was last built from. */
+export const NAME_INDEX_STAMP_TABLE = 'name_index_stamp';
+/** Per-identifier exact-lookup index, projected from `designation.payload.identifiers`. */
+export const IDENTIFIER_TABLE = 'designation_identifier';
+/** One row: the sync-state stamp of the designation data the identifier index was built from. */
+export const IDENTIFIER_STAMP_TABLE = 'designation_identifier_stamp';
+/** One row per sanctions list: its last successful harvest, that document's date, and its last attempt. */
+export const SOURCE_HARVEST_TABLE = 'source_harvest';
+/** OFAC `<ProfileRelationship>` edges, keyed by `(source, relationship_id)` and indexed both ways. */
+export const DESIGNATION_RELATIONSHIP_TABLE = 'designation_relationship';
 /** Primary table name for the GLEIF Level 1 mirror. */
 export const LEI_ENTITY_TABLE = 'lei_entity';
+/** The `lei_entity.status` index releases through 0.4.0 declared; the GLEIF spec's v2 migration drops it. */
+export const LEI_STATUS_INDEX = 'lei_entity_status_idx';
 /** GLEIF Level 2 ownership relationships. */
 export const LEI_RELATIONSHIP_TABLE = 'lei_relationship';
+/** GLEIF reporting exceptions, one row per (LEI, category). */
+export const LEI_EXCEPTION_TABLE = 'lei_reporting_exception';
+/** Per-name GLEIF matching index: the legal name and every other and transliterated name. */
+export const LEI_NAME_TABLE = 'lei_name';
+/** FTS5 external-content index over `lei_name`, with a prefix index for fuzzy blocking. */
+export const LEI_NAME_FTS_TABLE = 'lei_name_fts';
+/** One row: the GLEIF sync-state `completedAt` the name index was last known complete under. */
+export const LEI_NAME_STAMP_TABLE = 'lei_name_stamp';
+/** One row: the GLEIF sync-state `completedAt` of the golden-copy load that wrote entity status and successors for every entity in that copy. */
+export const LEI_ENTITY_STATUS_STAMP_TABLE = 'lei_entity_status_stamp';
+/** B-tree on `lei_name(normalized)` that strict resolution reads exact names through; built by the mirror scripts. */
+export const LEI_NAME_NORMALIZED_INDEX = 'lei_name_normalized_idx';
+/** Out-of-band-built GLEIF deletion-signature projection and its completion stamp. */
+export const LEI_SIGNATURE_TABLE = 'lei_name_signature';
+export const LEI_SIGNATURE_FTS_TABLE = 'lei_name_signature_fts';
+export const LEI_SIGNATURE_STAMP_TABLE = 'lei_name_signature_stamp';
 
 /**
  * `sqliteMirrorStore` spec for the sanctions designation mirror. Columns mirror
@@ -33,7 +77,7 @@ export const LEI_RELATIONSHIP_TABLE = 'lei_relationship';
  * primary-name path is searchable. The per-alias `name` index is created by
  * {@link ensureDesignationAuxSchema}.
  */
-export const designationStoreSpec: SchemaSpec = {
+export const designationStoreSpec: Omit<SqliteMirrorStoreSpec, 'path'> = {
   table: DESIGNATION_TABLE,
   primaryKey: 'id',
   columns: {
@@ -46,18 +90,79 @@ export const designationStoreSpec: SchemaSpec = {
     program: 'TEXT',
     legal_basis: 'TEXT',
     designation_date: 'TEXT',
+    reference_number: 'TEXT',
+    un_reference_number: 'TEXT',
     payload: 'TEXT',
   },
   fts: ['normalized_name'],
+  // `reference_number` and `un_reference_number` are indexed by their migrations,
+  // never here: the store runs this list before its migrations, and a mirror
+  // written before a column existed would fail to open on an index over a column
+  // it does not have yet.
   indexes: [{ columns: ['source'] }, { columns: ['source', 'source_entry_id'] }],
+  version: 3,
+  migrations: [
+    {
+      // v2 adds `reference_number`. A mirror created at v2 already has it from the
+      // declarative DDL, and the store runs pending migrations on a fresh database
+      // too, so the column is added only where it is missing. Existing rows stay
+      // NULL until the next sanctions sync rewrites them.
+      version: 2,
+      up(handle) {
+        const hasColumn = handle
+          .prepare<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM pragma_table_info('${DESIGNATION_TABLE}') WHERE name = 'reference_number'`,
+          )
+          .get()?.n;
+        if (!hasColumn) {
+          handle.exec(`ALTER TABLE ${DESIGNATION_TABLE} ADD COLUMN reference_number TEXT`);
+        }
+        handle.exec(
+          `CREATE INDEX IF NOT EXISTS ${REFERENCE_NUMBER_INDEX}
+             ON ${DESIGNATION_TABLE}(source, reference_number COLLATE NOCASE)`,
+        );
+      },
+    },
+    {
+      /**
+       * v3 adds `un_reference_number`, the UN reference a UK or EU designation
+       * implements, the same way: only where the declarative DDL has not, then its
+       * case-insensitive index. Existing rows stay NULL until their list's next
+       * successful harvest rewrites them. A release at v2 still opens the file: the
+       * store skips migrations at or below a stored version, and that release's
+       * upserts leave the column as they found it.
+       */
+      version: 3,
+      up(handle) {
+        const hasColumn = handle
+          .prepare<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM pragma_table_info('${DESIGNATION_TABLE}') WHERE name = 'un_reference_number'`,
+          )
+          .get()?.n;
+        if (!hasColumn) {
+          handle.exec(`ALTER TABLE ${DESIGNATION_TABLE} ADD COLUMN un_reference_number TEXT`);
+        }
+        handle.exec(
+          `CREATE INDEX IF NOT EXISTS ${UN_REFERENCE_NUMBER_INDEX}
+             ON ${DESIGNATION_TABLE}(source, un_reference_number COLLATE NOCASE)`,
+        );
+      },
+    },
+  ],
 };
 
 /**
- * `sqliteMirrorStore` spec for the GLEIF Level 1 entity mirror. `normalized_name`
- * is FTS-indexed for name → LEI resolution. The `lei_relationship` table is
- * created by {@link ensureLeiAuxSchema}.
+ * `sqliteMirrorStore` spec for the GLEIF Level 1 entity mirror. The legal-name
+ * FTS on `normalized_name` serves resolution until a mirror's `lei_name` index is
+ * built (see {@link ensureLeiAuxSchema}), and keeps an earlier release working
+ * after a rollback; so does the `jurisdiction` index, which that path's fuzzy
+ * pass reads. The auxiliary tables are created by {@link ensureLeiAuxSchema}.
+ *
+ * `status` has no index. Releases through 0.4.0 declared one that no resolution
+ * query reads — the status predicate filters the joined entity row — while every
+ * entity upsert maintained it; v2 drops it.
  */
-export const leiStoreSpec: SchemaSpec = {
+export const leiStoreSpec: Omit<SqliteMirrorStoreSpec, 'path'> = {
   table: LEI_ENTITY_TABLE,
   primaryKey: 'lei',
   columns: {
@@ -75,14 +180,47 @@ export const leiStoreSpec: SchemaSpec = {
     payload: 'TEXT',
   },
   fts: ['normalized_name'],
-  indexes: [{ columns: ['jurisdiction'] }, { columns: ['status'] }],
+  indexes: [{ columns: ['jurisdiction'] }],
+  version: 2,
+  migrations: [
+    {
+      // Dropping the index from `indexes` leaves it on every mirror that has it,
+      // since the declarative DDL only creates. The store runs pending migrations
+      // on a fresh database too, where the index never existed.
+      version: 2,
+      up(handle) {
+        handle.exec(`DROP INDEX IF EXISTS ${LEI_STATUS_INDEX}`);
+      },
+    },
+  ],
 };
 
 /**
  * Create the designation mirror's auxiliary objects: the per-alias `name` index
- * (one row per published name/alias, carrying a Double-Metaphone `phonetic` key
- * for transliteration-class fuzzy hits) plus a contentless FTS over
- * `name.normalized` kept in lockstep by triggers. Idempotent.
+ * (one row per published name/alias) with three FTS indexes over it, kept in
+ * lockstep by triggers, and the one-row stamp of the sync run it was built
+ * from; and the per-identifier `designation_identifier` index (one row per
+ * published identifier, keyed by its category's normalized form, with the label
+ * and value as published) with its own stamp; and `source_harvest`, one row per
+ * sanctions list, written by the rebuild a sanctions run ends with, before its
+ * final state: when its last
+ * successful harvest completed (`harvested_at`, UTC) and the publisher's date on
+ * that document (`published_at`), plus how its last attempt ended
+ * (`attempt_status`, `harvested` or `failed`) and the sync-state `startedAt` of
+ * the run that made it (`attempt_started_at`). A failed attempt leaves the two
+ * harvest columns as the last success wrote them. Idempotent.
+ *
+ * `name_fts` indexes `normalized` (the name's fold tokens) alone, in the shape
+ * and under the trigger names every earlier release created: an earlier
+ * release's strict query matches every column of `name_fts`, so after a
+ * rollback it must find there exactly what it wrote itself.
+ * `name_blocking_fts` serves fuzzy blocking: `normalized`, `suffix_terms`
+ * (every proper suffix of a token in a script written without word separators,
+ * so a prefix lookup reaches such a name mid-token), and `phonetic` (the
+ * Double-Metaphone key of each all-Latin word, so a lookup by one word's key
+ * reaches every name with a word of that key). Its triggers stay in the file, so
+ * an earlier release's writes reach it too; `suffix_terms` defaults to empty, so
+ * that release, which writes names without it, still can.
  */
 export function ensureDesignationAuxSchema(handle: SqliteHandle): void {
   handle.exec(`
@@ -91,10 +229,13 @@ export function ensureDesignationAuxSchema(handle: SqliteHandle): void {
       name           TEXT NOT NULL,
       normalized     TEXT NOT NULL,
       phonetic       TEXT NOT NULL,
-      name_type      TEXT NOT NULL
+      name_type      TEXT NOT NULL,
+      suffix_terms   TEXT NOT NULL DEFAULT '',
+      comparison_normalized TEXT NOT NULL DEFAULT '',
+      comparison_phonetic TEXT NOT NULL DEFAULT '',
+      signatures TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_name_designation ON ${NAME_TABLE}(designation_id);
-    CREATE INDEX IF NOT EXISTS idx_name_phonetic ON ${NAME_TABLE}(phonetic);
     CREATE INDEX IF NOT EXISTS idx_name_normalized ON ${NAME_TABLE}(normalized);
 
     CREATE VIRTUAL TABLE IF NOT EXISTS ${NAME_FTS_TABLE}
@@ -105,15 +246,119 @@ export function ensureDesignationAuxSchema(handle: SqliteHandle): void {
       INSERT INTO ${NAME_FTS_TABLE}(rowid, normalized) VALUES (new.rowid, new.normalized);
     END;
     CREATE TRIGGER IF NOT EXISTS ${NAME_TABLE}_ad AFTER DELETE ON ${NAME_TABLE} BEGIN
-      INSERT INTO ${NAME_FTS_TABLE}(${NAME_FTS_TABLE}, rowid, normalized)
-        VALUES ('delete', old.rowid, old.normalized);
+      INSERT INTO ${NAME_FTS_TABLE}(${NAME_FTS_TABLE}, rowid, normalized) VALUES ('delete', old.rowid, old.normalized);
     END;
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS ${NAME_BLOCKING_FTS_TABLE}
+      USING fts5(normalized, suffix_terms, phonetic,
+                 content='${NAME_TABLE}', content_rowid='rowid',
+                 tokenize = 'unicode61 remove_diacritics 2');
+
+    CREATE TRIGGER IF NOT EXISTS ${NAME_TABLE}_blocking_ai AFTER INSERT ON ${NAME_TABLE} BEGIN
+      INSERT INTO ${NAME_BLOCKING_FTS_TABLE}(rowid, normalized, suffix_terms, phonetic)
+        VALUES (new.rowid, new.normalized, new.suffix_terms, new.phonetic);
+    END;
+    CREATE TRIGGER IF NOT EXISTS ${NAME_TABLE}_blocking_ad AFTER DELETE ON ${NAME_TABLE} BEGIN
+      INSERT INTO ${NAME_BLOCKING_FTS_TABLE}(${NAME_BLOCKING_FTS_TABLE}, rowid, normalized, suffix_terms, phonetic)
+        VALUES ('delete', old.rowid, old.normalized, old.suffix_terms, old.phonetic);
+    END;
+
+    CREATE TABLE IF NOT EXISTS ${NAME_INDEX_STAMP_TABLE} (
+      id    INTEGER PRIMARY KEY CHECK (id = 1),
+      stamp TEXT NOT NULL
+    );
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS ${NAME_SUPPLEMENT_FTS_TABLE}
+      USING fts5(comparison_normalized, comparison_phonetic, signatures,
+                 content='${NAME_TABLE}', content_rowid='rowid',
+                 tokenize = 'unicode61 remove_diacritics 2');
+    CREATE TRIGGER IF NOT EXISTS ${NAME_TABLE}_supplement_ai AFTER INSERT ON ${NAME_TABLE} BEGIN
+      INSERT INTO ${NAME_SUPPLEMENT_FTS_TABLE}(rowid, comparison_normalized, comparison_phonetic, signatures)
+        VALUES (new.rowid, new.comparison_normalized, new.comparison_phonetic, new.signatures);
+    END;
+    CREATE TRIGGER IF NOT EXISTS ${NAME_TABLE}_supplement_ad AFTER DELETE ON ${NAME_TABLE} BEGIN
+      INSERT INTO ${NAME_SUPPLEMENT_FTS_TABLE}(${NAME_SUPPLEMENT_FTS_TABLE}, rowid, comparison_normalized, comparison_phonetic, signatures)
+        VALUES ('delete', old.rowid, old.comparison_normalized, old.comparison_phonetic, old.signatures);
+    END;
+
+    CREATE TABLE IF NOT EXISTS ${IDENTIFIER_TABLE} (
+      designation_id TEXT NOT NULL,
+      category       TEXT NOT NULL,
+      key            TEXT NOT NULL,
+      type           TEXT NOT NULL,
+      value          TEXT NOT NULL,
+      country        TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_identifier_key ON ${IDENTIFIER_TABLE}(key, category);
+    CREATE INDEX IF NOT EXISTS idx_identifier_designation ON ${IDENTIFIER_TABLE}(designation_id);
+    CREATE INDEX IF NOT EXISTS idx_identifier_category ON ${IDENTIFIER_TABLE}(category, designation_id);
+
+    CREATE TABLE IF NOT EXISTS ${IDENTIFIER_STAMP_TABLE} (
+      id    INTEGER PRIMARY KEY CHECK (id = 1),
+      stamp TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ${SOURCE_HARVEST_TABLE} (
+      source             TEXT PRIMARY KEY,
+      harvested_at       TEXT,
+      published_at       TEXT,
+      attempt_started_at TEXT,
+      attempt_status     TEXT NOT NULL CHECK (attempt_status IN ('harvested', 'failed'))
+    );
+
+    CREATE TABLE IF NOT EXISTS ${DESIGNATION_RELATIONSHIP_TABLE} (
+      source          TEXT NOT NULL,
+      relationship_id TEXT NOT NULL,
+      from_entry_id   TEXT NOT NULL,
+      to_entry_id     TEXT NOT NULL,
+      relation_type   TEXT NOT NULL,
+      former          INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (source, relationship_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_designation_relationship_from
+      ON ${DESIGNATION_RELATIONSHIP_TABLE}(source, from_entry_id);
+    CREATE INDEX IF NOT EXISTS idx_designation_relationship_to
+      ON ${DESIGNATION_RELATIONSHIP_TABLE}(source, to_entry_id);
   `);
 }
 
 /**
- * Create the GLEIF mirror's auxiliary `lei_relationship` table, indexed on both
- * `child_lei` and `parent_lei` for bidirectional ownership traversal. Idempotent.
+ * Drop the name index, its FTS indexes, and their triggers, for
+ * {@link ensureDesignationAuxSchema} to recreate. `CREATE … IF NOT EXISTS` never
+ * alters an existing table, so a name index in another shape — one an earlier
+ * release wrote, without `suffix_terms` — is rebuilt from scratch.
+ */
+export function dropNameIndex(handle: SqliteHandle): void {
+  handle.exec(
+    `DROP TABLE IF EXISTS ${NAME_SUPPLEMENT_FTS_TABLE}; DROP TABLE IF EXISTS ${NAME_BLOCKING_FTS_TABLE}; DROP TABLE IF EXISTS ${NAME_FTS_TABLE}; DROP TABLE IF EXISTS ${NAME_TABLE};`,
+  );
+}
+
+/**
+ * Create the GLEIF mirror's auxiliary tables. Idempotent.
+ *
+ * - `lei_relationship`, indexed on both `child_lei` and `parent_lei` for
+ *   bidirectional ownership traversal.
+ * - `lei_reporting_exception`, one row per (LEI, category) with the reasons as a
+ *   JSON array. Whether its data is loaded is read from the sync-state
+ *   checkpoint, never from the table.
+ * - `lei_name`, one row per distinct folded name of an entity — the legal name
+ *   and every other and transliterated name, with its type — and `lei_name_fts`
+ *   over it, kept in lockstep by triggers. The FTS indexes three columns:
+ *   `normalized` (the name's fold tokens), `suffix_terms` (every proper suffix of
+ *   a token in a script written without word separators, so a prefix lookup
+ *   reaches it mid-name), and `jurisdiction_terms` (`jc<country>` and
+ *   `jx<code>`, so a country and a subdivision each match one whole token —
+ *   unicode61 would split `US-CA` into `us` and `ca`). `prefix='2 3'` makes the
+ *   fuzzy pass's two- and three-code-point blocking prefixes index lookups.
+ * - `lei_name_stamp`, the record of a completed build. A mirror written before
+ *   the index existed gains these tables empty on open, and an empty index read
+ *   as "no alternate names" would hide the legal names too — so whether the
+ *   index serves resolution is read from the stamp, never from the table.
+ * - `lei_entity_status_stamp`, the record of a completed golden-copy load that
+ *   stored the status and successors of every entity in that copy. Never
+ *   written on first open: an empty mirror's first load writes it, and a mirror
+ *   an earlier release wrote stays unstamped until `mirror:init`.
  */
 export function ensureLeiAuxSchema(handle: SqliteHandle): void {
   handle.exec(`
@@ -127,5 +372,92 @@ export function ensureLeiAuxSchema(handle: SqliteHandle): void {
     );
     CREATE INDEX IF NOT EXISTS idx_rel_child ON ${LEI_RELATIONSHIP_TABLE}(child_lei);
     CREATE INDEX IF NOT EXISTS idx_rel_parent ON ${LEI_RELATIONSHIP_TABLE}(parent_lei);
+
+    CREATE TABLE IF NOT EXISTS ${LEI_EXCEPTION_TABLE} (
+      lei      TEXT NOT NULL,
+      category TEXT NOT NULL,
+      reasons  TEXT NOT NULL,
+      PRIMARY KEY (lei, category)
+    ) WITHOUT ROWID;
+
+    CREATE TABLE IF NOT EXISTS ${LEI_NAME_TABLE} (
+      lei                TEXT NOT NULL,
+      name               TEXT NOT NULL,
+      normalized         TEXT NOT NULL,
+      name_type          TEXT NOT NULL,
+      suffix_terms       TEXT NOT NULL,
+      jurisdiction_terms TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_lei_name_lei ON ${LEI_NAME_TABLE}(lei);
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS ${LEI_NAME_FTS_TABLE}
+      USING fts5(normalized, suffix_terms, jurisdiction_terms,
+                 content='${LEI_NAME_TABLE}', content_rowid='rowid',
+                 tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3');
+
+    CREATE TRIGGER IF NOT EXISTS ${LEI_NAME_TABLE}_ai AFTER INSERT ON ${LEI_NAME_TABLE} BEGIN
+      INSERT INTO ${LEI_NAME_FTS_TABLE}(rowid, normalized, suffix_terms, jurisdiction_terms)
+        VALUES (new.rowid, new.normalized, new.suffix_terms, new.jurisdiction_terms);
+    END;
+    CREATE TRIGGER IF NOT EXISTS ${LEI_NAME_TABLE}_ad AFTER DELETE ON ${LEI_NAME_TABLE} BEGIN
+      INSERT INTO ${LEI_NAME_FTS_TABLE}(${LEI_NAME_FTS_TABLE}, rowid, normalized, suffix_terms, jurisdiction_terms)
+        VALUES ('delete', old.rowid, old.normalized, old.suffix_terms, old.jurisdiction_terms);
+    END;
+
+    CREATE TABLE IF NOT EXISTS ${LEI_NAME_STAMP_TABLE} (
+      id    INTEGER PRIMARY KEY CHECK (id = 1),
+      stamp TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ${LEI_ENTITY_STATUS_STAMP_TABLE} (
+      id    INTEGER PRIMARY KEY CHECK (id = 1),
+      stamp TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ${LEI_SIGNATURE_TABLE} (
+      rowid INTEGER PRIMARY KEY,
+      signatures TEXT NOT NULL,
+      jurisdiction_terms TEXT NOT NULL
+    );
+    CREATE VIRTUAL TABLE IF NOT EXISTS ${LEI_SIGNATURE_FTS_TABLE}
+      USING fts5(signatures, jurisdiction_terms, content='${LEI_SIGNATURE_TABLE}', content_rowid='rowid',
+                 tokenize = 'unicode61 remove_diacritics 2');
+    CREATE TRIGGER IF NOT EXISTS ${LEI_SIGNATURE_TABLE}_ai AFTER INSERT ON ${LEI_SIGNATURE_TABLE} BEGIN
+      INSERT INTO ${LEI_SIGNATURE_FTS_TABLE}(rowid, signatures, jurisdiction_terms)
+        VALUES (new.rowid, new.signatures, new.jurisdiction_terms);
+    END;
+    CREATE TRIGGER IF NOT EXISTS ${LEI_SIGNATURE_TABLE}_ad AFTER DELETE ON ${LEI_SIGNATURE_TABLE} BEGIN
+      INSERT INTO ${LEI_SIGNATURE_FTS_TABLE}(${LEI_SIGNATURE_FTS_TABLE}, rowid, signatures, jurisdiction_terms)
+        VALUES ('delete', old.rowid, old.signatures, old.jurisdiction_terms);
+    END;
+    CREATE TRIGGER IF NOT EXISTS ${LEI_NAME_TABLE}_remove_signature AFTER DELETE ON ${LEI_NAME_TABLE} BEGIN
+      DELETE FROM ${LEI_SIGNATURE_TABLE} WHERE rowid = old.rowid;
+    END;
+    CREATE TABLE IF NOT EXISTS ${LEI_SIGNATURE_STAMP_TABLE} (
+      id INTEGER PRIMARY KEY CHECK (id = 1), stamp TEXT NOT NULL
+    );
   `);
+}
+
+/**
+ * Build the B-tree strict resolution reads exact names through, in one pass over
+ * `lei_name`. Idempotent. Never part of {@link ensureLeiAuxSchema}: that runs on
+ * the first open, which can be a request, and on full GLEIF this is a
+ * 4,000,000-row build. The mirror scripts run it; once built, SQLite keeps it
+ * current on every write, whichever release makes the write.
+ */
+export function createLeiNameNormalizedIndex(handle: SqliteHandle): void {
+  handle.exec(
+    `CREATE INDEX IF NOT EXISTS ${LEI_NAME_NORMALIZED_INDEX} ON ${LEI_NAME_TABLE}(normalized)`,
+  );
+}
+
+/** True when {@link LEI_NAME_NORMALIZED_INDEX} exists. */
+export function hasLeiNameNormalizedIndex(handle: SqliteHandle): boolean {
+  // bun:sqlite answers no row with `null`, better-sqlite3 with `undefined`.
+  return Boolean(
+    handle
+      .prepare(`SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?`)
+      .get(LEI_NAME_NORMALIZED_INDEX),
+  );
 }

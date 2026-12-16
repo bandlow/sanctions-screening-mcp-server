@@ -1,32 +1,27 @@
 /**
  * @fileoverview Common normalized schema for sanctions designations and GLEIF
  * legal-entity records, plus the matching-engine vocabulary. Every upstream
- * source (OFAC, EU, UK, UN, BIS, GLEIF) collapses onto these shapes so the matching
+ * source (OFAC, EU, UK, UN, BIS/State CSL, GLEIF) collapses onto these shapes so the matching
  * engine and tools never see a source-specific structure.
  * @module services/screening/types
  */
 
 /** Source list codes — the value stored in `designation.source`. */
-export type SourceCode =
-  | 'ofac_sdn'
-  | 'ofac_consolidated'
-  | 'eu'
-  | 'uk'
-  | 'un'
-  | 'us_bis_entity'
-  | 'us_bis_dpl'
-  | 'us_bis_unverified';
+export type SourceCode = (typeof SOURCE_CODES)[number];
 
 /** All sanctions source codes, in display order. */
-export const SOURCE_CODES: readonly SourceCode[] = [
+export const SOURCE_CODES = [
   'ofac_sdn',
   'ofac_consolidated',
   'eu',
   'uk',
   'un',
-  'us_bis_entity',
-  'us_bis_dpl',
-  'us_bis_unverified',
+  'bis_el',
+  'bis_dpl',
+  'bis_uvl',
+  'bis_meu',
+  'state_dtc',
+  'state_acn',
 ] as const;
 
 /** Human-facing label per source, used in provenance and `sanctions_list_sources`. */
@@ -36,10 +31,18 @@ export const SOURCE_LABELS: Record<SourceCode, string> = {
   eu: 'EU Consolidated Financial Sanctions List',
   uk: 'UK Sanctions List (FCDO)',
   un: 'UN Security Council Consolidated List',
-  us_bis_entity: 'US BIS Entity List',
-  us_bis_dpl: 'US BIS Denied Persons List',
-  us_bis_unverified: 'US BIS Unverified List (UVL)',
+  bis_el: 'Entity List (EL) - Bureau of Industry and Security',
+  bis_dpl: 'Denied Persons List (DPL) - Bureau of Industry and Security',
+  bis_uvl: 'Unverified List (UVL) - Bureau of Industry and Security',
+  bis_meu: 'Military End User (MEU) List - Bureau of Industry and Security',
+  state_dtc: 'ITAR Debarred (DTC) - State Department',
+  state_acn: 'Nonproliferation Sanctions (ACN) - State Department',
 };
+
+/** True for the two direct OFAC feeds (`ofac_sdn` and `ofac_consolidated`). */
+export function isOfacSource(source: SourceCode): source is 'ofac_sdn' | 'ofac_consolidated' {
+  return source === 'ofac_sdn' || source === 'ofac_consolidated';
+}
 
 /** Coarse entity classification shared across all sources. */
 export type EntityType = 'person' | 'organization' | 'vessel' | 'aircraft' | 'unknown';
@@ -55,13 +58,18 @@ export interface NameRecord {
   nameType: NameType;
 }
 
-/** A structured identifier (passport, national ID, tax ID, registration number, …). */
+/**
+ * A structured identifier: an identity document (passport, national ID, tax ID,
+ * registration number, …), or a value a source publishes alongside them (SWIFT/BIC,
+ * digital-currency address, vessel call sign, aircraft tail number, phone number,
+ * email address, website).
+ */
 export interface IdentifierRecord {
   /** Issuing country/authority, when published. */
   country?: string;
-  /** Identifier category as published (e.g. "Passport", "National ID"). */
+  /** Identifier category as the source labels it (e.g. "Passport", "SWIFT/BIC", "Website"). */
   type: string;
-  /** The identifier value. */
+  /** The identifier value, verbatim. */
   value: string;
 }
 
@@ -75,26 +83,30 @@ export interface AddressRecord {
 
 /** Date + place of birth (persons only). */
 export interface DobRecord {
-  /** Date string as published (ISO 8601 where the source provides a clean date). */
+  /** Set when the source flags the date approximate; never without {@link DobRecord.date}. */
+  circa?: true;
+  /**
+   * ISO 8601 at the precision the source published — `YYYY-MM-DD`, `YYYY-MM`, or
+   * `YYYY`, or an interval whose ends keep their own precision (`1955/1957`,
+   * `../1980` when one end is open). A value with no ISO form stays as published.
+   */
   date?: string;
   /** Place of birth, when published. */
   place?: string;
 }
 
-/** Vessel-specific designation details, when a source publishes them. */
-export interface VesselDetails {
-  /** Published call signs. */
-  callSigns: string[];
-  /** Current vessel flag, when published. */
-  flag?: string;
-  /** Historical vessel flags, when published. */
-  formerFlags: string[];
-  /** Gross registered tonnage, when published distinctly from tonnage. */
-  grossRegisteredTonnage?: string;
-  /** Tonnage as published. */
-  tonnage?: string;
-  /** Vessel type / class, when published. */
-  vesselType?: string;
+/**
+ * A value a source publishes to describe a party rather than identify it — a
+ * vessel's flag, type, tonnage, or build year, an aircraft's model or operator, a
+ * title, a gender, a sanctions note. Never read by matching.
+ */
+export interface FeatureRecord {
+  /** Set when the source flags a date value approximate; never on another value. */
+  circa?: true;
+  /** The source's own label, verbatim: OFAC's feature type, the UK element name. */
+  type: string;
+  /** The value as published; a date is ISO 8601 at the precision the source published. */
+  value: string;
 }
 
 /**
@@ -105,12 +117,59 @@ export interface DesignationPayload {
   addresses: AddressRecord[];
   aliases: NameRecord[];
   datesOfBirth: DobRecord[];
+  /**
+   * Descriptive values, in document order, duplicates collapsed — `[]` from a
+   * source that publishes none. Absent only on a payload stored before the group
+   * existed, which the read path returns as `[]`.
+   */
+  features?: FeatureRecord[];
   identifiers: IdentifierRecord[];
+  /** Per-record last-updated date (`YYYY-MM-DD`, UKSL `<LastUpdated>`), when published. */
+  lastUpdated?: string;
   nationalities: string[];
+  /** Published parent companies (UKSL `<EntityDetails><Entity><ParentCompanies><ParentCompany>`), when non-empty. */
+  parentCompanies?: string[];
   /** Free-form remarks/title published by the source, when present. */
   remarks?: string;
-  /** Vessel-only details such as flag or vessel type, when published. */
-  vesselDetails?: VesselDetails;
+  /** Official statement of reasons (UKSL `<UKStatementofReasons>`), when published. */
+  statementOfReasons?: string;
+  /** Published subsidiaries (UKSL `<EntityDetails><Entity><Subsidiaries><Subsidiary>`), when non-empty. */
+  subsidiaries?: string[];
+}
+
+/**
+ * One normalized OFAC `<ProfileRelationship>` edge stored in
+ * `designation_relationship`, keyed by `(source, relationshipId)`.
+ */
+export interface NormalizedDesignationRelationship {
+  /** True when OFAC flags `Former="true"`. */
+  former: boolean;
+  /** `From-ProfileID` (matches `designation.source_entry_id`). */
+  fromEntryId: string;
+  /** OFAC `ProfileRelationship/@ID` (unique within a source file, not across SDN and Consolidated). */
+  relationshipId: string;
+  /** Resolved `RelationType` label verbatim from `<ReferenceValueSets><RelationTypeValues>`. */
+  relationType: string;
+  source: SourceCode;
+  /** `To-ProfileID` (matches `designation.source_entry_id`). */
+  toEntryId: string;
+}
+
+/**
+ * One bidirectional relationship attached to an OFAC designation on read, with
+ * the peer designation's primary name resolved by inner join to `designation`.
+ */
+export interface DesignationRelationship {
+  /** `'from'` when this designation is `From-ProfileID`; `'to'` when it is `To-ProfileID`. */
+  direction: 'from' | 'to';
+  /** Related designation's `sourceEntryId`. */
+  entryId: string;
+  /** True when OFAC flags the relationship as former (`Former="true"`). */
+  former: boolean;
+  /** Related designation's `primaryName`. */
+  name: string;
+  /** `RelationType` label verbatim. */
+  type: string;
 }
 
 /**
@@ -118,7 +177,7 @@ export interface DesignationPayload {
  * in the primary `designation` table (with `payload` JSON-stringified).
  */
 export interface NormalizedDesignation {
-  /** Designation date, ISO 8601 where available. */
+  /** The source's own designation date, `YYYY-MM-DD`, when published. */
   designationDate?: string;
   entityType: EntityType;
   /** `{source}:{sourceEntryId}` composite primary key. */
@@ -131,16 +190,79 @@ export interface NormalizedDesignation {
   primaryName: string;
   /** Sanctioning program / regime, when published. */
   program?: string;
+  /**
+   * The list's published reference number, when it publishes one distinct from
+   * {@link NormalizedDesignation.sourceEntryId}: UN `REFERENCE_NUMBER`, EU
+   * `euReferenceNumber`, UK OFSI Group ID. Trimmed. Not unique within a source —
+   * a UK Group ID can cover two designations.
+   */
+  referenceNumber?: string;
   source: SourceCode;
   /** The list's own entry ID (for `get_designation`). */
   sourceEntryId: string;
+  /**
+   * The UN reference a UK or EU designation implements, as the list publishes it:
+   * UK `UNReferenceNumber`, EU `unitedNationId`. Trimmed; a placeholder (UK `N/A`)
+   * is absent. Never corrected — a published value can differ from the UN's own
+   * in case (`QDE.145`), be unpadded (`LYi.28`), name no current UN listing, or
+   * be carried by two designations.
+   */
+  unReferenceNumber?: string;
+}
+
+/** The type the name index gives an entity's legal name. */
+export const LEGAL_NAME_TYPE = 'LEGAL_NAME';
+
+/**
+ * The type of a name stored without one — a mirror written before names were
+ * typed kept other names as bare strings. Never read as a trading name.
+ */
+export const UNKNOWN_NAME_TYPE = 'UNKNOWN';
+
+/**
+ * A name a GLEIF record publishes beside its legal name, with the `type` GLEIF
+ * gives it: `PREVIOUS_LEGAL_NAME`, `TRADING_OR_OPERATING_NAME`, or
+ * `ALTERNATIVE_LANGUAGE_LEGAL_NAME` for an `OtherEntityName`;
+ * `PREFERRED_ASCII_TRANSLITERATED_LEGAL_NAME` or
+ * `AUTO_ASCII_TRANSLITERATED_LEGAL_NAME` for a `TransliteratedOtherEntityName`;
+ * {@link UNKNOWN_NAME_TYPE} when none was stored. Kept open: GLEIF adds codes.
+ */
+export interface LeiAlternateName {
+  name: string;
+  type: string;
+}
+
+/**
+ * One `SuccessorEntity` a GLEIF record publishes: the entity that took this one
+ * over, by `SuccessorLEI`, by `SuccessorEntityName` (for a successor without an
+ * LEI), or both. Never one with neither.
+ */
+export interface LeiSuccessor {
+  lei?: string;
+  name?: string;
 }
 
 /** A GLEIF Level 1 entity record (who-is-who). */
 export interface NormalizedLeiEntity {
+  /**
+   * Every other and transliterated name with its type, in document order — other
+   * names first. Absent on a record with none, and on a record stored before
+   * names were typed; the read path then derives it from {@link otherNames}.
+   */
+  alternateNames?: LeiAlternateName[];
+  /**
+   * `EntityStatus` as published (`ACTIVE`, `INACTIVE`, `NULL`): the legal entity's
+   * own state, a different vocabulary from {@link status}. GLEIF publishes it on
+   * every record, so a stored record without it was written before this field
+   * was read.
+   */
+  entityStatus?: string;
   /** Single-line headquarters address. */
   headquartersAddress?: string;
-  /** ISO 3166-1 alpha-2 jurisdiction, when published. */
+  /**
+   * Legal jurisdiction as published: an ISO 3166-1 alpha-2 country (`US`) or an
+   * ISO 3166-2 subdivision (`US-DE`).
+   */
   jurisdiction?: string;
   /** ISO 8601 last-update timestamp from the LEI record. */
   lastUpdate?: string;
@@ -148,15 +270,29 @@ export interface NormalizedLeiEntity {
   legalAddress?: string;
   legalName: string;
   lei: string;
-  /** Trading / other names published in the LEI record. */
+  /** The `OtherEntityName` values (trading, previous, alternative-language legal names). */
   otherNames: string[];
   /** The entity's ID at its registration authority. */
   registrationAuthorityEntityId?: string;
   /** Registration authority identifier (RA code). */
   registrationAuthorityId?: string;
-  /** Registration status (e.g. ISSUED, LAPSED). */
+  /** `RegistrationStatus` (ISSUED, LAPSED, RETIRED, …); absent when the record states none. */
   status?: string;
+  /** Every published `SuccessorEntity`, in document order; absent when none is published. */
+  successors?: LeiSuccessor[];
 }
+
+/**
+ * A stored entity as the read path returns it, in one shape whichever release
+ * stored it: `alternateNames` always present, derived from bare `otherNames` as
+ * {@link UNKNOWN_NAME_TYPE} for a record stored before names were typed; and
+ * `entityStatusLoaded`, false for a record stored before `entityStatus` and
+ * `successors` were read, whose absent successors then say nothing.
+ */
+export type LeiEntityRecord = NormalizedLeiEntity & {
+  alternateNames: LeiAlternateName[];
+  entityStatusLoaded: boolean;
+};
 
 /** A GLEIF Level 2 relationship record (who-owns-whom). */
 export interface NormalizedLeiRelationship {
@@ -170,13 +306,55 @@ export interface NormalizedLeiRelationship {
   relationshipType: string;
 }
 
+/**
+ * One GLEIF Level 2 record as a file publishes it: the relationship's current
+ * state, or — `deleted` — its removal. A delta carries only changed relationships,
+ * so each record is applied on its own (child, parent, type) key.
+ */
+export interface LeiRelationshipChange extends NormalizedLeiRelationship {
+  /** The record carried `<Extension><gleif:Deletion>`: GLEIF removed it. */
+  deleted?: true;
+}
+
+/**
+ * A GLEIF reporting exception: the entity's own statement of why it reports no
+ * parent at one level — `DIRECT_ACCOUNTING_CONSOLIDATION_PARENT` or
+ * `ULTIMATE_ACCOUNTING_CONSOLIDATION_PARENT` — with every reason it gave
+ * (`NATURAL_PERSONS`, `NON_CONSOLIDATING`, `NO_KNOWN_PERSON`, …). An exception
+ * explains an unreported parent; it never names one.
+ */
+export interface NormalizedReportingException {
+  category: string;
+  lei: string;
+  /** The published reasons, in document order. Kept open: GLEIF adds codes. */
+  reasons: string[];
+}
+
+/** One reporting-exception record as a file publishes it, or — `deleted` — its removal. */
+export interface ReportingExceptionChange extends NormalizedReportingException {
+  /** The record carried `<Extension><gleif:Deletion>`: GLEIF removed it. */
+  deleted?: true;
+}
+
+/** The three GLEIF datasets the mirror holds, by their Golden Copy API names. */
+export type GleifDataset = 'lei2' | 'rr' | 'repex';
+
+/**
+ * The GLEIF mirror's durable checkpoint: per dataset, the header `ContentDate` of
+ * the last file applied to it (golden copy or delta). A dataset absent here has no
+ * recorded load — for Level 1 and Level 2 that means `mirror:init`; for the
+ * reporting exceptions, that its data is not loaded.
+ */
+export type GleifCheckpoint = Partial<Record<GleifDataset, string>>;
+
 /** Match classification, in descending confidence. */
 export type MatchType = 'exact' | 'strong' | 'approximate';
 
 /**
- * How much of a multi-token query a candidate actually explains: a literal count
- * of query tokens that individually clear the applied score floor against one of
- * the candidate's tokens, alongside the query's total token count.
+ * How much of a multi-token query a candidate actually explains: a one-to-one
+ * count of query tokens matched against distinct candidate tokens at the
+ * applied score floor — or, in sanctions screening, by sound (see `soundKeys`,
+ * at Jaro-Winkler 0.65 or more) — alongside the query's total token count.
  *
  * This is a second real measurement, never a blend — `score` stays the raw
  * Jaro-Winkler value. It exists because `score` is the max over a whole-string
@@ -186,8 +364,15 @@ export type MatchType = 'exact' | 'strong' | 'approximate';
  * account for the resulting order.
  */
 export interface QueryTokenCoverage {
-  /** Query tokens individually matched by some candidate token, at the applied floor. */
+  /** Query tokens matched one-to-one by distinct candidate tokens, at the applied floor or by sound. */
   covered: number;
+  /**
+   * Of `covered`, the tokens matched by sound alone: paired one-to-one with a
+   * candidate token sharing their primary Double-Metaphone key at Jaro-Winkler
+   * 0.65 or more. Absent when zero, and always on LEI matches, which never
+   * match by sound.
+   */
+  phonetic?: number;
   /** Total tokens in the folded query. */
   total: number;
 }
@@ -197,6 +382,11 @@ export type MatchMode = 'strict' | 'fuzzy';
 
 /** A scored screening hit returned by the matching engine. */
 export interface ScreeningHit {
+  /** Distinct published countries from the matched designation’s addresses. */
+  addressCountries?: string[];
+  /** Published dates of birth at their stored precision. */
+  birthDates?: { date: string; circa?: true }[];
+  /** The source's own designation date, `YYYY-MM-DD`, when published. */
   designationDate?: string;
   /** `{source}:{sourceEntryId}` of the matched designation. */
   designationId: string;
@@ -206,6 +396,8 @@ export interface ScreeningHit {
   /** Provenance of the matched name (primary / aka / fka / low-quality-aka). */
   matchedNameType: NameType;
   matchType: MatchType;
+  /** Nationalities published by the matched designation. */
+  nationalities?: string[];
   /** Primary published name of the matched designation. */
   primaryName: string;
   program?: string;
@@ -215,14 +407,54 @@ export interface ScreeningHit {
    * by match type.
    */
   queryTokenCoverage?: QueryTokenCoverage;
+  /** The list's published reference number, when it publishes one. */
+  referenceNumber?: string;
   /**
    * Raw Jaro-Winkler similarity (0–1) for `approximate` hits — a real
    * measurement, never a fabricated composite. Omitted for exact/strong hits,
    * which are deterministic and not scored.
    */
   score?: number;
+  /** The list whose record every other field describes — see {@link ScreeningHit.sources}. */
   source: SourceCode;
   sourceEntryId: string;
+  /**
+   * Every selected list the hit's party is on, in {@link SOURCE_CODES} order:
+   * `[source]`, or `ofac_sdn` and `ofac_consolidated` for an OFAC entry both
+   * OFAC lists store, whether the screen reached one of its records or both.
+   */
+  sources: SourceCode[];
+  /** The UN reference the matched designation implements — {@link NormalizedDesignation.unReferenceNumber}. */
+  unReferenceNumber?: string;
+}
+
+/** One designation summary returned by `sanctions_list_designations`. */
+export interface ListedDesignation {
+  /** The source's own designation date, `YYYY-MM-DD`, when published. */
+  designationDate?: string;
+  entityType: EntityType;
+  /**
+   * Count of published identifiers in the requested `identifierType` category
+   * on the kept `source` record. Present only when `identifierType` was supplied.
+   */
+  matchingIdentifierCount?: number;
+  /** Primary published name of the designated entity. */
+  primaryName: string;
+  /** Sanctioning program / regime, when published. */
+  program?: string;
+  /** The list's published reference number, when it publishes one. */
+  referenceNumber?: string;
+  /** The list whose record every other field describes — see {@link ListedDesignation.sources}. */
+  source: SourceCode;
+  sourceEntryId: string;
+  /**
+   * Every selected list this party is on, in {@link SOURCE_CODES} order:
+   * `[source]`, or `ofac_sdn` and `ofac_consolidated` for an OFAC entry both
+   * OFAC lists store.
+   */
+  sources: SourceCode[];
+  /** The UN reference this UK or EU designation implements — {@link NormalizedDesignation.unReferenceNumber}. */
+  unReferenceNumber?: string;
 }
 
 /** A scored LEI resolution candidate. */
@@ -230,8 +462,10 @@ export interface LeiMatch {
   jurisdiction?: string;
   legalName: string;
   lei: string;
-  /** The name (legal or other) that matched the query. */
+  /** The name (legal, other, or transliterated) that matched the query. */
   matchedName: string;
+  /** {@link LEGAL_NAME_TYPE}, a {@link LeiAlternateName} type, or {@link UNKNOWN_NAME_TYPE}. */
+  matchedNameType: string;
   matchType: MatchType;
   /**
    * Query-token coverage of {@link LeiMatch.matchedName} for `approximate`

@@ -30,6 +30,15 @@ const REST_VESSEL_FIXTURE: NormalizedDesignation = {
     addresses: [],
     datesOfBirth: [],
     nationalities: [],
+<<<<<<< HEAD
+    features: [
+      { type: 'Flag', value: 'Iran' },
+      { type: 'Former Flag', value: 'Malta' },
+      { type: 'Vessel Type', value: 'Crude Oil Tanker' },
+      { type: 'Call Sign', value: '9HEG9' },
+      { type: 'Tonnage', value: '297013' },
+    ],
+=======
     vesselDetails: {
       flag: "Iran",
       formerFlags: ["Malta"],
@@ -37,6 +46,7 @@ const REST_VESSEL_FIXTURE: NormalizedDesignation = {
       callSigns: ["9HEG9"],
       tonnage: "297013",
     },
+>>>>>>> origin/dev
   },
 };
 
@@ -60,22 +70,40 @@ beforeAll(async () => {
     res.writeHead(404);
     res.end();
   });
+<<<<<<< HEAD
+  await new Promise<void>((resolve) => mcpProxyTarget?.listen(httpPort, '127.0.0.1', resolve));
+  tempDir = mkdtempSync(join(tmpdir(), 'sanctions-rest-test-'));
+  process.env.SANCTIONS_MIRROR_PATH = join(tempDir, 'test.db');
+=======
   await new Promise<void>((resolve) =>
     mcpProxyTarget?.listen(httpPort, "127.0.0.1", resolve),
   );
   tempDir = mkdtempSync(join(tmpdir(), "sanctions-rest-test-"));
   process.env.SANCTIONS_MIRROR_PATH = join(tempDir, "test.db");
+>>>>>>> origin/dev
 
   resetCoreConfig();
 
+<<<<<<< HEAD
+  const { resetServerConfig } = await import('@/config/server-config.js');
+  const { getScreeningService, initScreeningService, resetScreeningService } = await import(
+    '@/services/screening/screening-service.js'
+  );
+=======
   const { resetServerConfig } = await import("@/config/server-config.js");
   const { getScreeningService, initScreeningService, resetScreeningService } =
     await import("@/services/screening/screening-service.js");
+>>>>>>> origin/dev
   const {
     FIXTURE_DESIGNATIONS,
     FIXTURE_LEI_ENTITIES,
     FIXTURE_LEI_RELATIONSHIPS,
+<<<<<<< HEAD
+    FIXTURE_REPORTING_EXCEPTIONS,
+  } = await import('@/services/screening/fixtures.js');
+=======
   } = await import("@/services/screening/fixtures.js");
+>>>>>>> origin/dev
 
   resetServerConfig();
   resetScreeningService();
@@ -85,6 +113,7 @@ beforeAll(async () => {
     designations: [...FIXTURE_DESIGNATIONS, REST_VESSEL_FIXTURE],
     leiEntities: FIXTURE_LEI_ENTITIES,
     leiRelationships: FIXTURE_LEI_RELATIONSHIPS,
+    reportingExceptions: FIXTURE_REPORTING_EXCEPTIONS,
   });
 
   closeScreeningService = () => service.close();
@@ -124,27 +153,33 @@ afterAll(async () => {
   resetCoreConfig();
 });
 
+<<<<<<< HEAD
+describe('REST facade compliance-case endpoints', () => {
+  it('returns designation details including source-published features via REST', async () => {
+    const response = await fetch(`${restBaseUrl}/api/v1/designations/ofac_sdn/FX-REST-VESSEL-1`);
+=======
 describe("REST facade compliance-case endpoints", () => {
   it("returns designation details including vessel metadata via REST", async () => {
     const response = await fetch(
       `${restBaseUrl}/api/v1/designations/ofac_sdn/FX-REST-VESSEL-1`,
     );
+>>>>>>> origin/dev
     const payload = (await response.json()) as {
       designation: {
         source: string;
         sourceEntryId: string;
         entityType: string;
-        vesselDetails?: {
-          flag?: string;
-          formerFlags: string[];
-          vesselType?: string;
-          callSigns: string[];
-          tonnage?: string;
-        };
+        features?: Array<{ type: string; value: string }>;
       };
     };
 
     expect(response.status).toBe(200);
+<<<<<<< HEAD
+    expect(payload.designation.source).toBe('ofac_sdn');
+    expect(payload.designation.sourceEntryId).toBe('FX-REST-VESSEL-1');
+    expect(payload.designation.entityType).toBe('vessel');
+    expect(payload.designation.features).toEqual(REST_VESSEL_FIXTURE.payload.features);
+=======
     expect(payload.designation.source).toBe("ofac_sdn");
     expect(payload.designation.sourceEntryId).toBe("FX-REST-VESSEL-1");
     expect(payload.designation.entityType).toBe("vessel");
@@ -155,6 +190,7 @@ describe("REST facade compliance-case endpoints", () => {
       callSigns: ["9HEG9"],
       tonnage: "297013",
     });
+>>>>>>> origin/dev
   });
 
   it("returns designation_not_found for unknown designation details", async () => {
@@ -184,6 +220,7 @@ describe("REST facade compliance-case endpoints", () => {
         },
       );
       const payload = (await response.json()) as {
+        normalizedQuery: string;
         hits: Array<{
           primaryName: string;
           entityType: string;
@@ -194,6 +231,7 @@ describe("REST facade compliance-case endpoints", () => {
       };
 
       expect(response.status).toBe(200);
+      expect(payload.normalizedQuery).toBe('9218478');
       expect(payload.hits).toHaveLength(1);
       expect(payload.hits[0]?.primaryName).toBe("MV REST FACADE TEST");
       expect(payload.hits[0]?.entityType).toBe("vessel");

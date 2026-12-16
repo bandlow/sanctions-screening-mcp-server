@@ -1,6 +1,6 @@
 # sanctions-screening-mcp-server - Directory Structure
 
-Generated on: 2026-08-25 08:20:30
+Generated on: 2026-12-13 22:27:27
 
 ```text
 sanctions-screening-mcp-server/
@@ -14,6 +14,8 @@ sanctions-screening-mcp-server/
 │   │   ├── bug_report.yml
 │   │   ├── config.yml
 │   │   └── feature_request.yml
+│   ├── workflows/
+│   │   └── codeql.yml
 │   ├── CODE_OF_CONDUCT.md
 │   ├── CONTRIBUTING.md
 │   ├── FUNDING.yml
@@ -23,31 +25,18 @@ sanctions-screening-mcp-server/
 │   └── settings.json
 ├── changelog/
 │   ├── 0.1.x/
+│   ├── 0.2.x/
+│   ├── 0.3.x/
+│   ├── 0.4.x/
+│   ├── 0.5.x/
+│   ├── 0.6.x/
+│   ├── 0.7.x/
+│   ├── 0.8.x/
 │   └── template.md
 ├── docs/
-│   └── design.md
-├── scripts/
-│   ├── _mirror-context.ts
-│   ├── build-changelog.ts
-│   ├── build.ts
-│   ├── check-dependency-specifiers.ts
-│   ├── check-docs-sync.ts
-│   ├── check-framework-antipatterns.ts
-│   ├── check-skill-versions.ts
-│   ├── check-skills-sync.ts
-│   ├── clean-mcpb.ts
-│   ├── clean.ts
-│   ├── devcheck.ts
-│   ├── lint-mcp.ts
-│   ├── lint-packaging.ts
-│   ├── list-skills.ts
-│   ├── mirror-init.ts
-│   ├── mirror-refresh.ts
-│   ├── mirror-seed.ts
-│   ├── mirror-verify.ts
-│   ├── release-github.ts
-│   └── tree.ts
-├── skills/
+│   ├── design.md
+│   └── mirror.md
+├── framework-skills/
 │   ├── add-app-tool/
 │   │   └── SKILL.md
 │   ├── add-prompt/
@@ -55,6 +44,8 @@ sanctions-screening-mcp-server/
 │   ├── add-resource/
 │   │   └── SKILL.md
 │   ├── add-service/
+│   │   └── SKILL.md
+│   ├── add-skill/
 │   │   └── SKILL.md
 │   ├── add-test/
 │   │   └── SKILL.md
@@ -118,6 +109,8 @@ sanctions-screening-mcp-server/
 │   │   └── SKILL.md
 │   ├── release-and-publish/
 │   │   └── SKILL.md
+│   ├── release-pr-review/
+│   │   └── SKILL.md
 │   ├── report-issue-framework/
 │   │   └── SKILL.md
 │   ├── report-issue-local/
@@ -130,7 +123,34 @@ sanctions-screening-mcp-server/
 │   │   ├── references/
 │   │   │   └── outline-on-overflow.md
 │   │   └── SKILL.md
-│   └── tool-defs-analysis/
+│   ├── tool-defs-analysis/
+│   │   └── SKILL.md
+│   └── README.md
+├── scripts/
+│   ├── _mirror-context.ts
+│   ├── build-changelog.ts
+│   ├── build.ts
+│   ├── check-dependency-specifiers.ts
+│   ├── check-docs-sync.ts
+│   ├── check-framework-antipatterns.ts
+│   ├── check-skill-versions.ts
+│   ├── check-skills-sync.ts
+│   ├── clean-mcpb.ts
+│   ├── clean.ts
+│   ├── devcheck.ts
+│   ├── install-otel.ts
+│   ├── lint-mcp.ts
+│   ├── lint-packaging.ts
+│   ├── list-skills.ts
+│   ├── mirror-init.ts
+│   ├── mirror-refresh.ts
+│   ├── mirror-seed.ts
+│   ├── mirror-verify.ts
+│   ├── prune-musl-packages.ts
+│   ├── release-github.ts
+│   └── tree.ts
+├── skills/
+│   └── sanctions-screening-guide/
 │       └── SKILL.md
 ├── src/
 │   ├── config/
@@ -146,36 +166,63 @@ sanctions-screening-mcp-server/
 │   │   │       ├── entity.resource.ts
 │   │   │       ├── index.ts
 │   │   │       └── sources.resource.ts
-│   │   └── tools/
-│   │       └── definitions/
-│   │           ├── _shared.ts
-│   │           ├── get-designation.tool.ts
-│   │           ├── get-entity.tool.ts
-│   │           ├── index.ts
-│   │           ├── list-sources.tool.ts
-│   │           ├── resolve-entity.tool.ts
-│   │           ├── screen-name.tool.ts
-│   │           └── trace-ownership.tool.ts
+│   │   ├── tools/
+│   │   │   └── definitions/
+│   │   │       ├── _shared.ts
+│   │   │       ├── get-designation.tool.ts
+│   │   │       ├── get-entity.tool.ts
+│   │   │       ├── index.ts
+│   │   │       ├── list-designations.tool.ts
+│   │   │       ├── list-sources.tool.ts
+│   │   │       ├── resolve-entity.tool.ts
+│   │   │       ├── screen-identifier.tool.ts
+│   │   │       ├── screen-name.tool.ts
+│   │   │       └── trace-ownership.tool.ts
+│   │   ├── normalize-inputs.ts
+│   │   └── server-instructions.ts
 │   ├── services/
 │   │   └── screening/
+│   │       ├── candidate-pool.ts
+│   │       ├── country-codes.ts
+│   │       ├── cross-reference.ts
+│   │       ├── csl-ingest.ts
 │   │       ├── fixtures.ts
 │   │       ├── gleif-ingest.ts
+│   │       ├── gleif-sync.ts
+│   │       ├── identifier-matching.ts
 │   │       ├── ingest-validation.ts
+│   │       ├── lei-checksum.ts
 │   │       ├── sanctions-ingest.ts
+│   │       ├── sanctions-refresh.ts
+│   │       ├── scheduled-refresh-job.ts
+│   │       ├── scheduled-refresh-process.ts
 │   │       ├── schema.ts
 │   │       ├── screening-service.ts
+│   │       ├── source-fetch.ts
 │   │       ├── text-matching.ts
 │   │       ├── types.ts
 │   │       ├── xml-stream.ts
 │   │       └── xml.ts
 │   └── index.ts
 ├── tests/
+│   ├── fixtures/
+│   │   ├── ofac-relationships.xml
+│   │   └── uk-entity-details.xml
 │   ├── fuzz/
 │   │   ├── definition-surface.fuzz.test.ts
 │   │   └── ingest-and-matcher.fuzz.test.ts
 │   ├── integration/
+│   │   ├── fixtures/
+│   │   │   └── refresh-child.mjs
+│   │   ├── framework-adoption.test.ts
+│   │   ├── gleif-refresh-script.test.ts
+│   │   ├── input-normalization.test.ts
 │   │   ├── matching-correctness.test.ts
+│   │   ├── mirror-upgrade.test.ts
 │   │   ├── ownership-correctness.test.ts
+│   │   ├── refresh-process.test.ts
+│   │   ├── refresh-pruning.test.ts
+│   │   ├── scheduled-refresh.test.ts
 │   │   ├── sdk-v2-contracts.test.ts
 │   │   ├── tool-state-contracts.test.ts
 │   │   └── upstream-boundaries.test.ts
@@ -183,16 +230,40 @@ sanctions-screening-mcp-server/
 │   │   └── vet-counterparty.prompt.test.ts
 │   ├── resources/
 │   │   └── resource-contracts.test.ts
+│   ├── scripts/
+│   │   └── bundle-agent-docs.test.ts
 │   ├── services/
+│   │   ├── _csl-fixture.ts
+│   │   ├── _gleif-publication.ts
 │   │   ├── _helpers.ts
+│   │   ├── _linear-time.ts
+│   │   ├── _lookup-corpus.ts
+│   │   ├── candidate-pool.test.ts
+│   │   ├── country-codes.test.ts
+│   │   ├── cross-reference.test.ts
+│   │   ├── csl-ingest.test.ts
+│   │   ├── gleif-sync.test.ts
+│   │   ├── identifier-matching.test.ts
 │   │   ├── ingest-parsers.test.ts
+│   │   ├── ingest-validation.test.ts
+│   │   ├── lei-checksum.test.ts
+│   │   ├── lei-resolution.test.ts
 │   │   ├── sanctions-sync.test.ts
 │   │   ├── screening-service.test.ts
-│   │   └── text-matching.test.ts
+│   │   ├── source-fetch.test.ts
+│   │   ├── text-matching.test.ts
+│   │   └── xml-stream.test.ts
 │   ├── smoke/
+│   │   ├── server-instructions.smoke.test.ts
 │   │   └── surface.smoke.test.ts
 │   └── tools/
+│       ├── _markdown-readback.ts
+│       ├── entity-cross-reference.test.ts
 │       ├── format-parity.test.ts
+│       ├── lei-checksum.test.ts
+│       ├── list-designations.test.ts
+│       ├── reference-lookup.test.ts
+│       ├── screen-identifier.test.ts
 │       └── screening-tools.test.ts
 ├── .dockerignore
 ├── .env.example
@@ -210,11 +281,14 @@ sanctions-screening-mcp-server/
 ├── Dockerfile
 ├── LICENSE
 ├── manifest.json
+├── mcp.json
 ├── package.json
+├── plugin.json
 ├── README.md
 ├── server.json
 ├── tsconfig.build.json
 ├── tsconfig.json
+├── tsconfig.scripts.json
 └── vitest.config.ts
 ```
 

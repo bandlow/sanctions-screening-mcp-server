@@ -1,7 +1,8 @@
 /**
  * @fileoverview Small synthetic fixture mirror — a handful of designations (one
  * per source, with aliases and transliteration-class variants) plus a couple of
- * GLEIF entities and an ownership relationship. Lets `bun run test` exercise the
+ * GLEIF entities, an ownership relationship, and an entity that files reporting
+ * exceptions instead of naming its parents. Lets `bun run test` exercise the
  * matching engine, the tools, and ownership tracing WITHOUT downloading the real
  * multi-source corpus (which loads out-of-band via `mirror:init`). The names
  * here are invented for testing — they are NOT real sanctions designations.
@@ -12,7 +13,12 @@ import type {
   NormalizedDesignation,
   NormalizedLeiEntity,
   NormalizedLeiRelationship,
+<<<<<<< HEAD
+  NormalizedReportingException,
+} from '@/services/screening/types.js';
+=======
 } from "@/services/screening/types.js";
+>>>>>>> origin/dev
 
 /** Invented designations spanning all five sources, with aliases for fuzzy tests. */
 export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
@@ -32,6 +38,22 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
         { name: "Vanya Volkov", nameType: "low-quality-aka" },
       ],
       identifiers: [
+<<<<<<< HEAD
+        { type: 'Passport', value: 'X1234567', country: 'Testland' },
+        // Feature-backed identifiers: the currency code rides in the type, and
+        // the address keeps its case — case-significant for this base58 address,
+        // case-insensitive for the mixed-case hex one.
+        { type: 'Digital Currency Address - XBT', value: '1TestFixtureAddrNotReaL9xYz' },
+        {
+          type: 'Digital Currency Address - ETH',
+          value: '0xAbCdEf0123456789aBcDeF0123456789AbCdEf01',
+        },
+      ],
+      addresses: [{ full: '1 Test Street, Testograd, Testland', country: 'Testland' }],
+      datesOfBirth: [{ date: '1970-01-01', place: 'Testograd' }],
+      nationalities: ['Testland'],
+      remarks: 'Synthetic test designation — not a real person.',
+=======
         { type: "Passport", value: "X1234567", country: "Testland" },
       ],
       addresses: [
@@ -43,6 +65,7 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
       datesOfBirth: [{ date: "1970-01-01", place: "Testograd" }],
       nationalities: ["Testland"],
       remarks: "Synthetic test designation — not a real person.",
+>>>>>>> origin/dev
     },
   },
   {
@@ -58,6 +81,10 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
         { name: "Fictional Trading Co", nameType: "aka" },
         { name: "FTC LLC", nameType: "aka" },
       ],
+<<<<<<< HEAD
+      identifiers: [{ type: 'SWIFT/BIC', value: 'FTCOTL2X' }],
+      addresses: [{ full: '99 Commerce Way, Testopolis', country: 'Testland' }],
+=======
       identifiers: [],
       addresses: [
         {
@@ -65,11 +92,25 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
           country: "Testland",
         },
       ],
+>>>>>>> origin/dev
       datesOfBirth: [],
       nationalities: [],
     },
   },
   {
+<<<<<<< HEAD
+    id: 'eu:FX-3003',
+    source: 'eu',
+    sourceEntryId: 'FX-3003',
+    entityType: 'person',
+    primaryName: 'Katarina Beispiel',
+    program: 'EU-TEST-REGIME',
+    designationDate: '2023-02-20',
+    referenceNumber: 'EU.3003.30',
+    // Shared with eu:FX-9009, as the EU publishes KPi.045 on two designations: a
+    // lookup by it is ambiguous.
+    unReferenceNumber: 'QDi.939',
+=======
     id: "eu:FX-3003",
     source: "eu",
     sourceEntryId: "FX-3003",
@@ -77,6 +118,7 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
     primaryName: "Katarina Beispiel",
     program: "EU-TEST-REGIME",
     designationDate: "2023-02-20",
+>>>>>>> origin/dev
     payload: {
       aliases: [{ name: "Katarina Example", nameType: "aka" }],
       identifiers: [],
@@ -94,17 +136,37 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
     program: "UK-TEST-SHIPPING",
     designationDate: "2024-09-10",
     payload: {
+<<<<<<< HEAD
+      aliases: [{ name: 'Phantom Voyager', nameType: 'aka' }],
+      identifiers: [{ type: 'IMO Number', value: '1234567' }],
+=======
       aliases: [{ name: "Phantom Voyager", nameType: "aka" }],
       identifiers: [{ type: "IMO", value: "1234567" }],
+>>>>>>> origin/dev
       addresses: [],
       datesOfBirth: [],
       nationalities: [],
+      // Ship details describe the vessel; only its IMO number identifies it.
+      features: [
+        { type: 'CurrentBelievedFlagOfShip', value: 'Testland' },
+        { type: 'TypeOfShip', value: 'Bulk Carrier' },
+      ],
     },
   },
   {
     // Transliteration-class case: published as "Mohammed", queryable as
     // "Muhammad" — the two share a Double-Metaphone key (MHMT), which is how the
     // phonetic fallback catches a romanization the strict/JW paths would miss.
+<<<<<<< HEAD
+    id: 'un:FX-6006',
+    source: 'un',
+    sourceEntryId: 'FX-6006',
+    entityType: 'person',
+    primaryName: 'Mohammed Al-Testi',
+    program: 'UN-TEST-1267',
+    designationDate: '2019-04-12',
+    referenceNumber: 'QDi.606',
+=======
     id: "un:FX-6006",
     source: "un",
     sourceEntryId: "FX-6006",
@@ -112,12 +174,19 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
     primaryName: "Mohammed Al-Testi",
     program: "UN-TEST-1267",
     designationDate: "2019-04-12",
+>>>>>>> origin/dev
     payload: {
       aliases: [{ name: "Mohammed Testi", nameType: "aka" }],
       identifiers: [],
       addresses: [],
+<<<<<<< HEAD
+      // A day, and a year the source flags approximate.
+      datesOfBirth: [{ date: '1975-07-07' }, { date: '1974', circa: true }],
+      nationalities: ['Testland'],
+=======
       datesOfBirth: [{ date: "1975-07-07" }],
       nationalities: ["Testland"],
+>>>>>>> origin/dev
     },
   },
   {
@@ -202,6 +271,16 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
     // while the token arm rejects it for coverage 1/3. The primary name shares no
     // whole-string or ≥half-coverage support with the query, so the entry is
     // absent entirely.
+<<<<<<< HEAD
+    id: 'eu:FX-9009',
+    source: 'eu',
+    sourceEntryId: 'FX-9009',
+    entityType: 'person',
+    primaryName: 'Aurelio Ferdinand Castellanos',
+    program: 'EU-TEST-REGIME',
+    designationDate: '2023-07-19',
+    unReferenceNumber: 'QDi.939',
+=======
     id: "eu:FX-9009",
     source: "eu",
     sourceEntryId: "FX-9009",
@@ -209,6 +288,7 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
     primaryName: "Aurelio Ferdinand Castellanos",
     program: "EU-TEST-REGIME",
     designationDate: "2023-07-19",
+>>>>>>> origin/dev
     payload: {
       aliases: [{ name: "Ferdinand", nameType: "low-quality-aka" }],
       identifiers: [],
@@ -228,6 +308,17 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
     // whole-string arm can. The two strings keep near-equal length (ratio 0.857 ≥
     // 0.5), so the issue #8 length guard preserves this recall: a concatenated form
     // of a real multi-word name still admits.
+<<<<<<< HEAD
+    id: 'uk:FX-1010',
+    source: 'uk',
+    sourceEntryId: 'FX-1010',
+    entityType: 'organization',
+    primaryName: 'Van Der Berg Shipping',
+    program: 'UK-TEST-SHIPPING',
+    designationDate: '2024-04-02',
+    // The UN listing this UK designation implements, carried by it alone.
+    unReferenceNumber: 'QDe.110',
+=======
     id: "uk:FX-1010",
     source: "uk",
     sourceEntryId: "FX-1010",
@@ -235,6 +326,7 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
     primaryName: "Van Der Berg Shipping",
     program: "UK-TEST-SHIPPING",
     designationDate: "2024-04-02",
+>>>>>>> origin/dev
     payload: {
       aliases: [],
       identifiers: [],
@@ -312,9 +404,43 @@ export const FIXTURE_DESIGNATIONS: NormalizedDesignation[] = [
   },
 ];
 
-/** Two invented GLEIF entities — a parent and a subsidiary — for resolution + tracing. */
+/**
+ * Invented GLEIF entities for resolution + tracing: a parent and a subsidiary; a
+ * nominee company that reports no parent relationship, only exceptions, and a
+ * retired, inactive sibling of it that names it as its successor; and an entity
+ * whose Cyrillic legal name no Latin query reaches, found only through its
+ * previous legal name and transliteration. Each carries its entity status.
+ */
 export const FIXTURE_LEI_ENTITIES: NormalizedLeiEntity[] = [
   {
+<<<<<<< HEAD
+    lei: '5493001KJTIIGC8Y1R12',
+    legalName: 'Fictional Trading Company LLC',
+    otherNames: ['Fictional Trading Co'],
+    alternateNames: [{ name: 'Fictional Trading Co', type: 'PREVIOUS_LEGAL_NAME' }],
+    jurisdiction: 'US',
+    status: 'ISSUED',
+    entityStatus: 'ACTIVE',
+    legalAddress: '99 Commerce Way, Testopolis, US',
+    headquartersAddress: '99 Commerce Way, Testopolis, US',
+    registrationAuthorityId: 'RA000665',
+    registrationAuthorityEntityId: 'TEST-REG-1',
+    lastUpdate: '2026-01-15T10:00:00Z',
+  },
+  {
+    lei: '529900T8BM49AURSDO55',
+    legalName: 'Testland Holdings PLC',
+    otherNames: ['Testland Holdings'],
+    alternateNames: [{ name: 'Testland Holdings', type: 'TRADING_OR_OPERATING_NAME' }],
+    jurisdiction: 'GB',
+    status: 'ISSUED',
+    entityStatus: 'ACTIVE',
+    legalAddress: '1 Holding Square, London, GB',
+    headquartersAddress: '1 Holding Square, London, GB',
+    registrationAuthorityId: 'RA000585',
+    registrationAuthorityEntityId: 'TEST-REG-2',
+    lastUpdate: '2026-01-10T10:00:00Z',
+=======
     lei: "5493001KJTIIGC8Y1R12",
     legalName: "Fictional Trading Company LLC",
     otherNames: ["Fictional Trading Co"],
@@ -337,6 +463,39 @@ export const FIXTURE_LEI_ENTITIES: NormalizedLeiEntity[] = [
     registrationAuthorityId: "RA000585",
     registrationAuthorityEntityId: "TEST-REG-2",
     lastUpdate: "2026-01-10T10:00:00Z",
+>>>>>>> origin/dev
+  },
+  {
+    lei: '254900SPRNGTRUST0028',
+    legalName: 'Qorvath Nominee Services Ltd',
+    otherNames: [],
+    jurisdiction: 'NG',
+    status: 'LAPSED',
+    entityStatus: 'ACTIVE',
+    lastUpdate: '2026-02-01T10:00:00Z',
+  },
+  {
+    lei: '254900SPRNGRETIRD042',
+    legalName: 'Qorvath Nominee Services Holdings Ltd',
+    otherNames: [],
+    jurisdiction: 'NG',
+    status: 'RETIRED',
+    entityStatus: 'INACTIVE',
+    successors: [{ lei: '254900SPRNGTRUST0028' }],
+    lastUpdate: '2026-02-01T10:00:00Z',
+  },
+  {
+    lei: '253400ZORNEFTPAO0042',
+    legalName: 'Публичное акционерное общество "Нефтяная компания "Зорнефть"',
+    otherNames: ['Zorneft Oil Company'],
+    alternateNames: [
+      { name: 'Zorneft Oil Company', type: 'PREVIOUS_LEGAL_NAME' },
+      { name: 'PAO NK ZORNEFT', type: 'PREFERRED_ASCII_TRANSLITERATED_LEGAL_NAME' },
+    ],
+    jurisdiction: 'RU',
+    status: 'ISSUED',
+    entityStatus: 'ACTIVE',
+    lastUpdate: '2026-02-01T10:00:00Z',
   },
 ];
 
@@ -348,5 +507,23 @@ export const FIXTURE_LEI_RELATIONSHIPS: NormalizedLeiRelationship[] = [
     relationshipType: "IS_ULTIMATELY_CONSOLIDATED_BY",
     relationshipStatus: "ACTIVE",
     relationshipPeriod: "2020-01-01",
+  },
+];
+
+/**
+ * Qorvath Nominee Services Ltd publishes no parent relationship: it files a
+ * reporting exception at both levels instead, so a trace reads its parents as
+ * exceptions with these reasons rather than as absent.
+ */
+export const FIXTURE_REPORTING_EXCEPTIONS: NormalizedReportingException[] = [
+  {
+    lei: '254900SPRNGTRUST0028',
+    category: 'DIRECT_ACCOUNTING_CONSOLIDATION_PARENT',
+    reasons: ['NATURAL_PERSONS'],
+  },
+  {
+    lei: '254900SPRNGTRUST0028',
+    category: 'ULTIMATE_ACCOUNTING_CONSOLIDATION_PARENT',
+    reasons: ['NATURAL_PERSONS', 'NO_KNOWN_PERSON'],
   },
 ];
