@@ -1291,7 +1291,7 @@ export class ScreeningService {
    * query with a romanization reads every other list strict found something on for
    * the names holding a whole romanized word for each native word ({@link runRomanizedRead}).
    */
-  async screenName(opts: ScreenNameOptions, ctx: Context): Promise<ScreenNameResult> {
+  async screenName(opts: ScreenNameOptions, ctx: Pick<Context, 'log'>): Promise<ScreenNameResult> {
     const normalizedQuery = fold(opts.query);
     const queryTokens = tokenize(normalizedQuery);
     const handle = await this.designationHandle();

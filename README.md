@@ -278,6 +278,20 @@ MCP_TRANSPORT_TYPE=http MCP_HTTP_PORT=3010 bun run start:http
 # Server listens at http://localhost:3010/mcp
 ```
 
+### REST facade for backend screening calls
+
+In HTTP mode, a REST facade listens on `MCP_HTTP_PORT + 1` at `MCP_HTTP_HOST`.
+With the example above, REST is available at `http://localhost:3011/api/v1`.
+
+- OpenAPI 3.1 spec: `docs/rest-facade-openapi.yaml`
+- Swagger UI: `http://localhost:3011/ui/swagger`
+- Set `REST_HTTP_PORT` to expose one public listener; it proxies `/mcp` and serves
+  the REST and Swagger routes from that port.
+
+Implemented routes include name and identifier screening, source freshness, and
+designation details. Every screening response is a candidate for verification,
+not a compliance determination.
+
 ### Prerequisites
 
 - [Bun v1.4.4](https://bun.sh/) or higher (or Node.js v24+).

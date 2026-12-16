@@ -12,6 +12,7 @@ import { createApp } from '@cyanheads/mcp-ts-core';
 import { config } from '@cyanheads/mcp-ts-core/config';
 import { allPromptDefinitions } from './mcp-server/prompts/definitions/index.js';
 import { SERVER_INSTRUCTIONS } from './mcp-server/server-instructions.js';
+import { startRestFacade, stopRestFacade } from './rest/rest-facade.js';
 import {
   scheduleSanctionsRefresh,
   stopSanctionsRefresh,
@@ -82,12 +83,16 @@ await createApp({
     // HTTP deployments refresh on a cron: the sanctions lists, then the GLEIF
     // deltas. stdio operators run `bun run mirror:refresh` out-of-band, where a
     // cron would be redundant and could collide with a manual run.
-    if (config.mcpTransportType === 'http') await scheduleSanctionsRefresh();
+    if (config.mcpTransportType === 'http') {
+      await scheduleSanctionsRefresh();
+      await startRestFacade();
+    }
   },
   // The service holds open SQLite handles for both mirrors. Releasing them here
   // closes prepared statements with the file rather than leaving it pinned
   // until garbage collection.
   async teardown() {
+    await stopRestFacade();
     await stopSanctionsRefresh();
     await getScreeningService().close();
   },

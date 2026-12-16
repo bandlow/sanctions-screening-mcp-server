@@ -48,6 +48,20 @@
           "format": "string",
           "isRequired": false,
           "default": "true"
+        },
+        {
+          "name": "REST_HTTP_PORT",
+          "description": "Public REST/proxy port; 0 uses MCP_HTTP_PORT + 1 when running with HTTP transport.",
+          "format": "string",
+          "isRequired": false,
+          "default": "0"
+        },
+        {
+          "name": "REST_MCP_PROXY_HOST",
+          "description": "Internal MCP host for the REST facade's /mcp proxy; empty uses 127.0.0.1.",
+          "format": "string",
+          "isRequired": false,
+          "default": ""
         }
       ],
       "transport": {
@@ -80,6 +94,20 @@
           "format": "string",
           "isRequired": false,
           "default": "3010"
+        },
+        {
+          "name": "REST_HTTP_PORT",
+          "description": "Public REST/proxy port; 0 uses MCP_HTTP_PORT + 1.",
+          "format": "string",
+          "isRequired": false,
+          "default": "0"
+        },
+        {
+          "name": "REST_MCP_PROXY_HOST",
+          "description": "Internal MCP host for the REST facade's /mcp proxy; empty uses 127.0.0.1.",
+          "format": "string",
+          "isRequired": false,
+          "default": ""
         },
         {
           "name": "MCP_HTTP_ENDPOINT_PATH",

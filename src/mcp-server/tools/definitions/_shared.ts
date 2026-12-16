@@ -10,7 +10,7 @@
 
 import { z } from '@cyanheads/mcp-ts-core';
 import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
-import { getServerConfig } from '@/config/server-config.js';
+import { DEFAULT_SOURCE_URLS, getServerConfig } from '@/config/server-config.js';
 import { CSL_SOURCE_CODES } from '@/services/screening/csl-ingest.js';
 import type { ScreeningService } from '@/services/screening/screening-service.js';
 import {
@@ -66,10 +66,16 @@ export const SOURCE_LICENSES: Record<SourceCode, string> = {
 };
 
 /** GLEIF golden copy is CC0 — cited but no attribution required. */
-const GLEIF_LICENSE = 'CC0 1.0 Universal (public domain)';
+export const GLEIF_LICENSE = 'CC0 1.0 Universal (public domain)';
 
 /** Display label for the synthetic GLEIF row in the sources listing. */
-const GLEIF_SOURCE_LABEL = 'GLEIF LEI (Level 1 entities + Level 2 ownership)';
+export const GLEIF_SOURCE_LABEL = 'GLEIF LEI (Level 1 entities + Level 2 ownership)';
+
+/** The configured GLEIF endpoint and the public default used when it is overridden. */
+export function gleifSourceUrl(): string {
+  const base = getServerConfig().gleifGoldenCopyBaseUrl.replace(/\/$/u, '');
+  return `${base} (golden copy) — default ${DEFAULT_SOURCE_URLS.gleifGoldenCopyBase}`;
+}
 
 /**
  * The upstream URL each sanctions source is harvested from. Read from config
